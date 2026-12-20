@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102936">
+<title>最后的空中支援 · 歼-8E 海岛战役</title>
+<!--STYLE-->
+</head>
+<body>
+<canvas id="scene" aria-label="歼-8E 海岛战场"></canvas>
+<div id="weather"></div>
+<div id="damage"></div>
+<div class="glass-frame"></div>
+<div id="boot"><i></i><span>正在连接海岛战场</span></div>
+<main id="intro" class="screen" hidden>
+  <header class="intro-head"><span class="brand"><i></i> 海空联络处</span><span class="intro-head-right">海岛战役 <b></b> 歼-8E</span></header>
+  <div class="intro-body">
+    <p class="eyebrow"><i></i> 海岛战役</p>
+    <h1>最后的<br><em>空中支援</em></h1>
+    <p class="intro-copy">蓝军被压在山脚。歼-8E 自动离舰，把落点圈对准红色敌军投放，掩护蓝军夺取山顶。</p>
+    <button id="start" class="primary" type="button">起飞出击 <span aria-hidden="true">↗</span></button>
+    <div class="intro-keys"><span><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> 前后左右</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span></div>
+  </div>
+  <footer class="intro-foot"><span class="intro-foot-left">单机战役</span><button id="intro-audio" class="quiet" type="button" aria-pressed="true">音效开</button></footer>
+</main>
+<main id="flight" class="screen" tabindex="-1" hidden>
+  <header class="hud-head">
+    <div class="hud-order"><span class="eyebrow"><i></i> 目标 · 友军夺取山顶</span><strong id="order">自动离舰</strong><small id="order-sub">离舰后可控制飞行</small></div>
+    <div class="hud-actions"><button id="audio" class="quiet" type="button" aria-label="切换音效" aria-pressed="true">音效开</button><button id="pause" class="quiet" type="button" aria-keyshortcuts="Escape">暂停 <small>Esc</small></button></div>
+  </header>
+  <div class="flight-center">
+    <div id="air-warning" class="air-warning" hidden><div><b>对空火力锁定 · 移开</b><span id="air-time"></span></div><div class="bar"><i id="air-progress"></i></div></div>
+    <div id="navigation-cue" class="navigation-cue" aria-label="飞行导航" hidden><b id="route-input"></b><span id="waypoint"></span></div>
+  </div>
+  <div class="toast" id="toast" aria-live="polite"></div>
+  <section class="map-panel" aria-label="战术地图">
+    <header><button id="map-toggle" class="map-toggle" type="button" aria-expanded="true" aria-controls="map-detail"><span>战术地图</span><i aria-hidden="true"></i></button></header>
+    <div id="map-detail">
+      <canvas id="map" width="360" height="296" aria-label="我机、地面部队、山顶及航母位置"></canvas>
+      <div class="map-key"><span><i class="self"></i>我机</span><span><i class="blue"></i>友军</span><span><i class="red"></i>敌军</span><span><i class="white"></i>航母</span><span><i class="gold"></i>山顶</span></div>
+    </div>
+    <div class="battle-meter"><div><span>夺旗进度</span><b id="progress-label">23%</b></div><div class="bar"><i id="progress"></i></div></div>
+    <span id="retreat-warning" class="retreat-warning" hidden></span>
+  </section>
+  <div id="aim-text" class="aim-text" hidden><b></b><span></span></div>
+  <div id="battle-view" class="battle-view" hidden aria-label="地面战况">
+    <div><b id="battle-view-hit"></b><span id="battle-view-front" hidden>友军推进</span></div>
+  </div>
+  <div class="lower">
+    <div class="input-hint"><span><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> 前后左右</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span></div>
+    <section class="gauges" aria-label="飞行仪表">
+      <div class="gauge"><small>弹药</small><strong id="ammo">12</strong><span>/ 12</span><div class="bar"><i id="ammo-bar"></i></div></div>
+      <div class="gauge"><small>燃油</small><strong id="fuel">100</strong><span>%</span><div class="bar"><i id="fuel-bar"></i></div></div>
+      <div class="gauge"><small>机体</small><strong id="life">100</strong><span>%</span><div class="bar"><i id="life-bar"></i></div></div>
+    </section>
+  </div>
+  <div class="altitude"><small>离地高度</small><strong id="altitude">08</strong></div>
+  <div class="touch" aria-label="触控飞行">
+    <div class="touch-direction"><button data-key="KeyW" aria-label="前进">前</button><button data-key="KeyA" aria-label="左移">左</button><button data-key="KeyS" aria-label="后退">后</button><button data-key="KeyD" aria-label="右移">右</button></div>
+    <div class="touch-actions"><button data-key="ArrowUp" aria-label="爬升">升</button><button data-key="ArrowDown" aria-label="下降">降</button><button data-key="Space">投放</button></div>
+  </div>
+</main>
+<main id="spectate" class="screen" tabindex="-1" hidden>
+  <header class="hud-head"><div class="hud-order"><span class="eyebrow"><i></i> 地面战斗继续</span><strong id="death-title">飞行结束</strong><small>观战至地面战斗结束</small></div>
+  <div class="hud-actions"><button id="watch-speed" class="quiet" type="button">观战 2 倍速</button><button id="watch-pause" class="quiet" type="button">暂停</button></div></header>
+  <div class="watch-meter"><small>夺旗进度</small><strong id="watch-pct">23%</strong><div class="bar"><i id="watch-progress"></i></div><span id="watch-retreat" class="retreat-warning" hidden></span></div>
+</main>
+<section id="battle-power" class="battle-power" aria-label="地面在场兵力" hidden>
+  <div class="power-labels"><span>蓝军 <strong id="allied-power"></strong> <small>单位</small></span><b id="front-trend"></b><span>红军 <strong id="enemy-power"></strong> <small>单位</small></span></div>
+  <div class="power-bars" aria-hidden="true"><i id="blue-share"></i><i id="red-share"></i></div>
+</section>
+<div id="paused" class="dialog-screen" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1"><h2 id="paused-title">战斗暂停</h2><p id="pause-reason" hidden>已离开游戏窗口。返回后可继续。</p><div class="dialog-actions"><button id="resume" class="primary">继续 <span aria-hidden="true">↗</span></button><button id="restart" class="quiet">重新出击</button><button id="pause-audio" class="quiet">音效开</button></div></div>
+</div>
+<div id="result" class="dialog-screen" hidden>
+  <div class="dialog result-panel" role="dialog" aria-modal="true" aria-labelledby="result-title" tabindex="-1"><p class="eyebrow"><i></i> 战役结算</p><h2 id="result-title"></h2><p id="result-copy"></p>
+    <div class="result-stats"><div><small>出击</small><b id="stat-sorties"></b></div><div><small>清除火力</small><b id="stat-removed"></b></div><div><small>用时</small><b id="stat-time"></b></div></div>
+    <div class="dialog-actions"><button id="replay" class="primary">重新出击 <span>↗</span></button><button id="menu" class="quiet">返回标题</button></div>
+  </div>
+</div>
+<!--SCRIPT-->
+</body>
+</html>
