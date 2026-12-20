@@ -90,7 +90,7 @@ export function route(progress, offset = 0) {
 
 export function createGame(seed = 771) {
   const game = {
-    mode: 'title', time: 0, random: seeded(seed), front: OPENING_FRONT,
+    mode: 'title', time: 0, random: seeded(seed), front: OPENING_FRONT, frontHistory: [OPENING_FRONT],
     player: {
       x: HOME.x, z: 357 * MAP_SCALE, y: 8.2, yaw: 0, bank: 0, pitch: 0, speed: 0,
       vx: 0, vz: 0, vertical: 0, life: 100, fuel: SORTIE_FUEL, ammo: CAPACITY,
@@ -354,7 +354,7 @@ function groundFire(game, shooter, opponents, side) {
   const landed = game.random() < hitChance;
   const y = ground(shooter.x, shooter.z) + (tank ? 3.4 : 2);
   game.events.push({
-    type: 'tracer', side, x: shooter.x, z: shooter.z, y,
+    type: 'tracer', heavy: tank, side, x: shooter.x, z: shooter.z, y,
     toX: target.x + (landed ? 0 : (game.random() - 0.5) * 16),
     toZ: target.z + (landed ? 0 : (game.random() - 0.5) * 16),
     toY: ground(target.x, target.z) + 1.4, life: tank ? 0.43 : 0.31,
@@ -398,6 +398,7 @@ function battle(game, dt) {
     game.advanceMark = game.front;
     game.lastAdvance = game.time;
   }
+  if(game.time>=game.frontHistory.length)game.frontHistory.push(game.front);
   updateAllies(game, dt);
 
   if (game.time >= game.waveAt && game.wave < 3) {

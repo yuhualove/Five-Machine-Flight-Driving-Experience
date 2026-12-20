@@ -1,3 +1,7 @@
+import { exhibit } from './exhibit.js';
+import { interceptor } from './interceptor.js';
+import { vehicle,ordnance } from './vehicles.js';
+import { landscape,tracks } from './archipelago.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -14,7 +18,6 @@ const block = new THREE.BoxGeometry(1, 1, 1);
 const tetra = new THREE.TetrahedronGeometry(1, 0);
 const rockGeometry = new THREE.IcosahedronGeometry(1, 0);
 const smokeGeometry = new THREE.IcosahedronGeometry(1, 1);
-const helmetGeometry = new THREE.IcosahedronGeometry(.56,0);
 const unitMarkerGeometry = new THREE.OctahedronGeometry(.42,0);
 const deck = 6.85;
 
@@ -39,7 +42,7 @@ export async function loadPlane(base64) {
       if (object.material) object.material.envMapIntensity = 0.45;
     }
   });
-  return plane;
+  return interceptor(plane);
 }
 
 function backdrop(scene) {
@@ -56,16 +59,31 @@ function backdrop(scene) {
     fragmentShader: `
       varying vec3 vDirection;
       uniform vec3 sun;
+      float hash21(vec2 p) {
+        vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+        h+=dot(h,h.yzx+33.33);
+        return fract((h.x+h.y)*h.z);
+      }
+      float skyNoise(vec2 p) {
+        vec2 f=fract(p); f=f*f*(3.-2.*f);
+        vec2 k=floor(p);
+        return mix(mix(hash21(k),hash21(k+vec2(1,0)),f.x),
+                   mix(hash21(k+vec2(0,1)),hash21(k+1.),f.x),f.y);
+      }
       void main() {
         vec3 direction = normalize(vDirection);
         float elevation = max(0., direction.y);
-        vec3 horizon = vec3(.48, .68, .73);
-        vec3 upper = vec3(.080, .251, .399);
-        vec3 color = mix(horizon, upper, smoothstep(0., .75, elevation));
+        vec3 horizon = vec3(.628, .799, .853);
+        vec3 upper = vec3(.007,.146,.396);
+        vec3 color = mix(horizon, upper, smoothstep(-.041, .19, elevation));
+        vec2 uv=vec2(direction.x*5.8+direction.z*1.1,elevation*13.5);
+        float n=skyNoise(uv)+.43*skyNoise(uv*2.6)+.23*skyNoise(uv*6.4);
+        float clouds=smoothstep(.79,1.39,n)*smoothstep(.012,.105,elevation);
+        color=mix(color,vec3(1.19,1.09,.96),clouds*.76);
         float scatter = pow(max(dot(direction, sun), 0.), 11.);
         color += vec3(.28, .17, .07) * scatter;
         color += vec3(.5, .39, .23) * smoothstep(.99945, .99975, dot(direction, sun));
-        color = mix(color, vec3(.43,.65,.72), smoothstep(-.26, -.015, -direction.y) * .25);
+        color = mix(color, vec3(.629,.799,.853), smoothstep(-.26, -.015, -direction.y) * .25);
         gl_FragColor = vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -109,19 +127,26 @@ function backdrop(scene) {
         float grains = hash(floor(vec2(p.x * .09, p.y * 1.13)));
         float wave = pow(max(0., ripples), 8.) * max(.03, grains - .31);
         float longWave = sin(p.x * .031 - p.y * .059 + clock * .31) * .5 + .5;
-        vec3 abyss = vec3(.023, .146, .25);
-        vec3 mid = vec3(.022,.254,.335);
-        vec3 shallow = vec3(.094,.44,.43);
+        vec3 abyss = vec3(.003, .066, .172);
+        vec3 mid = vec3(.003,.188,.303);
+        vec3 shallow = vec3(.021,.587,.517);
         vec3 base = mix(mid, abyss, smoothstep(1.05,1.93,depth));
-        base = mix(shallow, base, smoothstep(.98,1.23,depth));
-        float surf = .006 * sin(clock * 1.3 + p.x * .13 + p.y * .16);
+        base = mix(shallow, base, smoothstep(.99,1.298,depth+longWave*.045));
+        float swell = sin(.24*p.x+sin(p.y*.18+clock)+.221*p.y-clock*.7);
+        float chop = sin(.68*p.y+sin(p.x*.27+clock)*1.3+clock*.52);
+        float sunPath = pow(max(dot(normalize(cameraPosition-vWorld),normalize(vec3(.65,.35,.67))),0.),12.);
+        float crests = smoothstep(1.46,1.98,chop + swell)*detail;
+        base += vec3(.025,.064,.063)*(swell*.49+chop*.31);
+        base += vec3(1.,.87,.57)*(sunPath*crests*.315+sunPath*.093);
+        base += vec3(.051,.173,.178)*crests;
+        float surf = .004*swell + .009 * sin(clock * 1.3 + p.x * .13 + p.y * .16);
         float foam = (1. - smoothstep(.004,.016,abs(depth - 1.011 - surf))) * (.65 + .35 * ripples);
         foam += (1. - smoothstep(.001,.007,abs(depth - 1.031 - surf * 1.7))) * .24;
         float glitter = max(0., wave - .2) * smoothstep(.2, .98, longWave);
         base += vec3(.098,.17,.174) * (.21 * longWave + wave * detail);
         base += vec3(.26,.29,.24) * glitter * detail;
-        base = mix(base, vec3(.61,.81,.79), foam * .7);
-        vec3 color = mix(base, vec3(.39,.62,.71), 1. - exp(-d * d * .00000185));
+        base = mix(base, vec3(.61,.81,.79), clamp(foam*.96+crests*(1.-smoothstep(1.,1.092,depth)),0.,1.));
+        vec3 color = mix(base, vec3(.629,.799,.853), 1. - exp(-d * d * .00000132));
         gl_FragColor = vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -137,15 +162,15 @@ function addTerrain(scene) {
   const positions = [];
   const colors = [];
   const sample = (i, j) => {
-    const x = i * 8 + (j % 2) * 4 + 1.6 * Math.sin(i * 11 + j * 7.3);
-    const z = j * 8 + 1.35 * Math.sin(i * 13.3 - j * 9);
+    const x = i * 4 + (j % 2) * 1.1 + .67 * Math.sin(i * 11 + j * 7.3);
+    const z = j * 4 + .74 * Math.sin(i * 13.3 - j * 9);
     return [x * MAP_SCALE, terrainHeight(x * MAP_SCALE, z * MAP_SCALE), z * MAP_SCALE];
   };
-  const grassA = tint(0x617541);
-  const grassB = tint(0x8a8b4b);
-  const grassShade = tint(0x475d38);
-  const sand = tint(0xcbae74);
-  const stone = tint(0x867b62);
+  const grassA = tint(0x549147);
+  const grassB = tint(0x96ae4f);
+  const grassShade = tint(0x236849);
+  const sand = tint(0xeec887);
+  const stone = tint(0x796f65);
   const baked = tint(0x9a8354);
   const tri = (a, b, c, noise) => {
     if (Math.max(a[1], b[1], c[1]) < -2.8) return;
@@ -156,16 +181,16 @@ function addTerrain(scene) {
     const swath = Math.sin(x * 0.025 + Math.sin(z * 0.036) * 1.6) * 0.5 + 0.5;
     const color = grassA.clone().lerp(grassB, swath * .79);
     color.lerp(grassShade, clamp((19 - z) / 140, 0, 0.4));
-    color.lerp(stone, clamp((tilt - 1.9) * 0.135 + (high - 45) * .019, 0, .76));
+    color.lerp(stone, clamp((tilt - 1.1) * 0.253 + (high - 45) * .019, 0, .76));
     color.lerp(baked, clamp((noise - .1) * .32, 0, .2));
-    color.lerp(sand, 1 - smooth(clamp((high - 0.4 + (noise - .5)) / 4, 0, 1)));
-    color.multiplyScalar(.75 + .35 * noise);
+    color.lerp(sand, 1 - smooth(clamp((high - 1.66 + (noise - .5)) / 4, 0, 1)));
+    color.multiplyScalar(.841 + .213 * noise);
     positions.push(...a, ...b, ...c);
     colors.push(color.r, color.g, color.b, color.r, color.g, color.b, color.r, color.g, color.b);
   };
   const random = seeded(11);
-  for (let j = -57; j < 23; j++) {
-    for (let i = -62; i < 60; i++) {
+  for (let j = -116; j < 49; j++) {
+    for (let i = -126; i < 122; i++) {
       const a = sample(i,j);
       const b = sample(i + 1,j);
       const c = sample(i,j + 1);
@@ -183,74 +208,10 @@ function addTerrain(scene) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
-
-  const roadway = [];
-  const meander = (point, side) => route(point, -8 + 8 * Math.sin(point * 14) + side * (2.4 + Math.cos(point * 6) * .5));
-  for (let i = 0; i < 95; i++) {
-    const t = (i - 8) / 86;
-    const n = (i - 7) / 86;
-    const points = [meander(t, -1),meander(n, -1),meander(t, 1),meander(n, 1)];
-    const values = points.map(point => [point.x, ground(point.x,point.z) + 0.27, point.z]);
-    roadway.push(...values[0],...values[2],...values[3],...values[0],...values[3],...values[1]);
-  }
-  const road = new THREE.BufferGeometry();
-  road.setAttribute('position',new THREE.Float32BufferAttribute(roadway,3));
-  road.computeVertexNormals();
-  const roadMaterial = matte(0xa28a58);
-  roadMaterial.side = THREE.DoubleSide;
-  scene.add(new THREE.Mesh(road, roadMaterial));
-}
-
-function addVegetation(scene) {
-  const pale = [0x7b8849,0x9b9d58,0x667941,0x526641,0x738150].map(tint);
-  const trunk = new THREE.CylinderGeometry(.16,.29,1,4);
-  const crown = new THREE.ConeGeometry(1,1,5);
-  const stemMesh = new THREE.InstancedMesh(trunk, matte(0x705746), 620);
-  const crownMesh = new THREE.InstancedMesh(crown, matte(0xffffff), 1240);
-  const stones = new THREE.InstancedMesh(rockGeometry, matte(0xffffff), 530);
-  const grasses = new THREE.InstancedMesh(tetra, matte(0xffffff), 720);
-  const random = seeded(511);
-  const object = new THREE.Object3D();
-  const matrix = (mesh, index, x, y, z, sx, sy, sz, rotation, color) => {
-    object.position.set(x * MAP_SCALE,y,z * MAP_SCALE);
-    object.scale.set(sx,sy,sz);
-    object.rotation.set(0,rotation,0);
-    object.updateMatrix();
-    mesh.setMatrixAt(index,object.matrix);
-    if (color) mesh.setColorAt(index,color);
-  };
-  let planted = 0;
-  let rockCount = 0;
-  let grassCount = 0;
-  for (let n = 0; n < 10100; n++) {
-    const x = (random() - .5) * 862;
-    const z = (random() - .54) * 598;
-    const height = terrainHeight(x * MAP_SCALE,z * MAP_SCALE);
-    if (height < .9) continue;
-    const size = .65 + random() * 1.0;
-    const angle = random() * 7;
-    const roadZ = 63 + (-165) * (x + 151) / 270 + 23 * Math.sin((x + 151) / 270 * Math.PI);
-    const valley = Math.abs(z - roadZ);
-    const ridge = Math.sin(x * .079 - z * .032) + Math.sin(z * .09 + x * .04);
-    if (height > 5 && valley > 32 && planted < 620 && (ridge > .2 || random() < .17)) {
-      matrix(stemMesh,planted,x,height + size,z,.74 * size,2.3 * size,.74 * size,angle);
-      const color = pale[n % pale.length];
-      matrix(crownMesh,planted * 2,x,height + 2.42 * size,z,1.77 * size,2.5 * size,1.77 * size,angle,color);
-      matrix(crownMesh,planted * 2 + 1,x,height + 3.56 * size,z,1.23 * size,2.5 * size,1.23 * size,angle + .45,color);
-      planted++;
-    } else if ((height < 5 || height > 30 || random() < .13) && rockCount < 530) {
-      const scale = size * (valley > 40 ? 1.3 : .65);
-      matrix(stones,rockCount++,x,height + .19,z,scale * 1.52,scale * .91,scale,angle,tint(n % 2 ? 0x91896c : 0x756e59));
-    } else if (grassCount < 720) {
-      matrix(grasses,grassCount++,x,height + .23,z,.54 * size,.85 * size,.81 * size,angle,pale[n % pale.length]);
-    }
-  }
-  stemMesh.count = planted;
-  crownMesh.count = planted * 2;
-  stones.count = rockCount;
-  grasses.count = grassCount;
-  scene.add(stones, stemMesh, crownMesh, grasses);
+  const field=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
+  field.receiveShadow=true;
+  scene.add(field);
+  tracks(scene);
 }
 
 function polygon(group, material, outline, y) {
@@ -354,9 +315,24 @@ function addLookout(scene) {
   scene.add(flag);
   box(flag,concrete,0,.55,0,5.1,.95,4.4);
   box(flag,mast,0,5.2,0,.24,10.35,.24);
-  const red = flat(0xff694d);
-  const blue = flat(0x55dfff);
-  const banner = box(flag,red,2.2,8.7,0,4.4,2.75,.1);
+  const flagFabric=(base)=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=384;canvas.height=216;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle=base;ctx.fillRect(0,0,384,216);
+    ctx.fillStyle='#ffba47';ctx.fillRect(0,0,14,216);ctx.fillRect(0,193,384,7);
+    ctx.fillStyle='#f1faf8';
+    ctx.translate(192,105);
+    ctx.fill(new Path2D('M-100 -30H-33L-11 0 0 -56 11 0 33 -30H100L55 11H20L0 54 -20 11H-55Z'));
+    const map=new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({map,toneMapped:false});
+  };
+  const red=flagFabric('#c0392c'),blue=flagFabric('#116bc0');
+  red.side=blue.side=THREE.DoubleSide;
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(6.4,3.64,16,3).translate(3.2,0,0),red);
+  banner.position.set(0,8.53,0);
+  flag.add(banner);
   box(flag,flat(0xffe4ac),0,10.55,0,.57,.41,.57);
   return { flag, banner, red, blue };
 }
@@ -471,76 +447,28 @@ function unitMaterials(isAlly) {
   const accent = isAlly ? 0x58d9ff : 0xff503d;
   const indicator = flat(accent);
   indicator.toneMapped = false;
-  return { accent, indicator, paint: matte(isAlly ? 0x338faa : 0xbd4433),
-    pale: matte(isAlly ? 0x76bfcc : 0xdf7050),
-    dark: matte(isAlly ? 0x233b46 : 0x553932), skin: matte(0xe8ae83),
-    iron: matte(0x292f31), rubber: matte(0x313739) };
+  indicator.transparent=true;
+  indicator.depthTest=false;
+  indicator.depthWrite=false;
+  return {accent,indicator,isAlly};
 }
 
 function makeUnit(palette, unit, glowTexture) {
-  const group = new THREE.Group();
-  const { accent, indicator, paint, pale, dark, iron, rubber, skin } = palette;
-  const infantry = unit.kind === 'infantry';
-  let turret, gun, leftLeg, rightLeg;
-  if (infantry) {
-    box(group,paint,0,2.16,.02,1.37,1.31,.76);
-    box(group,pale,0,2.54,-.39,1.21,.48,.30);
-    box(group,dark,0,1.52,.02,1.04,.29,.81);
-    box(group,dark,0,2.13,.55,.88,.92,.40);
-    box(group,skin,0,3.03,-.04,.79,.72,.65);
-    const helmet = new THREE.Mesh(helmetGeometry,dark);
-    helmet.scale.set(1.15,.68,1.15);
-    helmet.position.set(0,3.42,-.02);
-    group.add(helmet);
-    box(group,paint,-.82,2.10,-.22,.38,.83,.37).rotation.x = .55;
-    box(group,paint,.82,2.24,-.24,.38,.81,.35).rotation.x = .83;
-    box(group,iron,.49,2.31,-.83,.22,.20,1.56).rotation.y = -.16;
-    leftLeg = new THREE.Group();
-    rightLeg = new THREE.Group();
-    leftLeg.position.set(-.37,1.61,.04);
-    rightLeg.position.set(.37,1.61,.04);
-    for (const leg of [leftLeg,rightLeg]) {
-      box(leg,paint,0,-.58,0,.49,1.18,.53);
-      box(leg,rubber,0,-1.29,-.14,.53,.45,.77);
-      group.add(leg);
-    }
-  } else {
-    for (const side of [-1,1]) {
-      box(group,rubber,side * 2.14,.74,0,1.19,1.39,6.24);
-      box(group,iron,side * 2.77,.74,0,.14,.69,5.63);
-      for (const z of [-2.30,-1.14,0,1.14,2.30]) {
-        box(group,dark,side * 2.87,.73,z,.13,.68,.69).rotation.x = Math.PI / 4;
-      }
-    }
-    box(group,paint,0,1.28,-.12,4.08,1.5,5.81);
-    box(group,pale,0,1.57,-2.75,3.96,.77,1.12).rotation.x = -.28;
-    turret = new THREE.Group();
-    turret.position.y = 2.32;
-    group.add(turret);
-    box(turret,paint,0,.22,.13,2.95,1.16,3.16);
-    box(turret,pale,0,.83,.15,2.63,.24,2.63);
-    box(turret,iron,0,.95,.63,.93,.16,1.02);
-    gun = new THREE.Group();
-    gun.position.set(0,.34,-1.22);
-    turret.add(gun);
-    box(gun,dark,0,0,-.22,1.02,.57,.68);
-    box(gun,iron,0,.02,-1.75,.35,.37,3.12);
-    box(gun,iron,0,.02,-3.29,.52,.50,.36);
-    if (unit.antiAir) {
-      box(turret,iron,1.05,1.15,.87,.13,1.76,.13);
-      box(turret,indicator,1.05,2.04,.87,.39,.24,.45);
-    }
-  }
+  const model=vehicle(unit.kind,palette.isAlly,!!unit.antiAir);
+  const {group}=model;
+  const {accent,indicator}=palette;
+  const infantry=unit.kind==='infantry';
   const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: accent, transparent: true,
     opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   dot.scale.set(5,5,1);
-  dot.position.set(0,infantry ? 4.05 : 4.62,0);
+  dot.position.set(0,infantry ? 4.68 : unit.antiAir ? 6.27 : 4.86,0);
   group.add(dot);
   const marker = new THREE.Mesh(unitMarkerGeometry,indicator);
   marker.position.y = dot.position.y;
+  marker.renderOrder=7;
   marker.scale.setScalar(infantry ? .81 : 1.14);
   group.add(marker);
-  return { group, dot, turret, gun, leftLeg, rightLeg };
+  return { ...model, dot, marker };
 }
 
 function makeWarning(scene) {
@@ -704,23 +632,34 @@ function createEffects(scene, glowTexture) {
     }
   }
 
+  const tracerPool = [];
+  const tracerShape = new THREE.CylinderGeometry(.27,.026,1,6);
+  const tracerHead = new THREE.SphereGeometry(.305,7,5);
+  const up = V(0,1,0), dir=V(0,0,0);
   function tracer(event) {
-    const geometry = new THREE.BufferGeometry();
-    const values = new Float32Array(6);
-    geometry.setAttribute('position',new THREE.BufferAttribute(values,3).setUsage(THREE.DynamicDrawUsage));
-    const material = new THREE.LineBasicMaterial({ color: colors[event.side], transparent: true,
-      opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending });
-    const mesh = new THREE.Line(geometry,material);
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    const flash = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTexture, color: colors[event.side], transparent: true, opacity: .93,
-      depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
-    flash.scale.set(4.7,4.7,1);
-    scene.add(flash);
-    tracers.push({ mesh, flash, from: V(event.x,event.y,event.z), to: V(event.toX,event.toY,event.toZ),
-      life: event.life, age: 0, a: V(0,0,0), b: V(0,0,0) });
+    let item = tracerPool.pop();
+    if(!item){
+      const mesh=new THREE.Mesh(tracerShape,new THREE.MeshBasicMaterial({
+        transparent:true,depthWrite:false,toneMapped:false,opacity:.94}));
+      const flash=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture,transparent:true,
+        depthWrite:false,blending:THREE.AdditiveBlending}));
+      const tip=new THREE.Mesh(tracerHead,mesh.material);
+      item={mesh,flash,tip,from:V(),to:V(),a:V(),b:V()};
+    }
+    const {mesh,tip,flash,from,to}=item;
+    from.set(event.x,event.y,event.z);to.set(event.toX,event.toY,event.toZ);
+    mesh.material.color.copy(colors[event.side]);flash.material.color.copy(colors[event.side]);
+    const radius=event.heavy ? 1.42:.686;
+    mesh.scale.set(radius,1,radius);tip.scale.setScalar(radius);flash.scale.setScalar(4.78*radius);
+    item.life=event.life;item.age=0;
+    scene.add(mesh,tip,flash);
+    tracers.push(item);
+    particle(null,colors[event.side],from,V(0,.3,0),radius*5.3,.4,.093,'flash',.9);
+  }
+
+  function recycle(item){
+    scene.remove(item.mesh,item.flash,item.tip);
+    tracerPool.push(item);
   }
 
   const remove = (mesh, ownGeometry = false) => {
@@ -780,8 +719,7 @@ function createEffects(scene, glowTexture) {
       for (const item of particles) remove(item.mesh);
       for (const item of rings) remove(item.line,true);
       for (const item of tracers) {
-        remove(item.mesh,true);
-        remove(item.flash);
+        recycle(item);
       }
       for (const wreck of wrecks) scene.remove(wreck);
       for (const mark of landingMarks) removeMark(mark);
@@ -839,18 +777,18 @@ function createEffects(scene, glowTexture) {
         const item = tracers[i];
         item.age += dt;
         if (item.age > item.life) {
-          remove(item.mesh,true);
-          remove(item.flash);
+          recycle(item);
           tracers.splice(i,1);
           continue;
         }
         const time = item.age / item.life;
         item.a.lerpVectors(item.from,item.to,Math.max(0,time-.23));
         item.b.lerpVectors(item.from,item.to,time);
-        const values = item.mesh.geometry.attributes.position;
-        values.setXYZ(0,item.a.x,item.a.y,item.a.z);
-        values.setXYZ(1,item.b.x,item.b.y,item.b.z);
-        values.needsUpdate = true;
+        dir.subVectors(item.b,item.a);
+        item.mesh.position.copy(item.a).lerp(item.b,.5);
+        item.mesh.scale.y = Math.max(.01,dir.length());
+        item.mesh.quaternion.setFromUnitVectors(up,dir.normalize());
+        item.tip.position.copy(item.b);
         item.flash.position.copy(item.b);
         item.flash.material.opacity = .86 * (1 - time * .45);
       }
@@ -877,15 +815,26 @@ export function createWorld(canvas, plane) {
   const battleCamera = new THREE.PerspectiveCamera(45,1,1.2,1720 * MAP_SCALE);
   const flightLayer = 1;
   camera.layers.enable(flightLayer);
-  const amb = new THREE.HemisphereLight(0xc2e5f7,0x665643,2.28);
-  const sun = new THREE.DirectionalLight(0xffe4bf,3.06);
+  const amb = new THREE.HemisphereLight(0xcbe6ff,0x887965,1.68);
+  const sun = new THREE.DirectionalLight(0xffedd1,3.068);
   sun.position.set(-288,490,205);
   const rim = new THREE.DirectionalLight(0x81c5ff,.74);
   rim.position.set(157,115,-240);
   scene.add(amb,sun,rim);
+  // The shadow atlas only contains fixed landmarks and vegetation.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera,{left:-288,right:288,bottom:-256,top:256,near:20,far:1080});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias=.19;
+  sun.shadow.bias=-.00021;
   const { sky, oceanUniforms } = backdrop(scene);
   addTerrain(scene);
-  addVegetation(scene);
+  landscape(scene);
   addCarrier(scene);
   const { flag, banner, red, blue } = addLookout(scene);
   clouds(scene);
@@ -904,9 +853,9 @@ export function createWorld(canvas, plane) {
     blending: THREE.AdditiveBlending });
   const jetGeometry = new THREE.ConeGeometry(.25,1.7,7);
   const flames = [];
-  for (const x of [-.44,.44]) {
+  for (const x of [-.492,.492]) {
     const light = new THREE.Sprite(glow);
-    light.position.set(x,2.37,8.86);
+    light.position.set(x,2.38,9.01);
     light.scale.set(1.3,1.3,1);
     exhaust.add(light);
     const flame = new THREE.Mesh(jetGeometry,jetMaterial);
@@ -939,19 +888,17 @@ export function createWorld(canvas, plane) {
       side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   beam.position.set(SUMMIT.x,ground(SUMMIT.x,SUMMIT.z)+24,SUMMIT.z);
   scene.add(beam);
-  const bombHull = new THREE.SphereGeometry(1,10,8);
-  const bombPaint = flat(0xffb335), bombSteel = matte(0x253747);
+  const bombTemplate = ordnance(), shellTemplate = ordnance(true);
+  const down = V(0,-1,0);
   const bombWake = new THREE.CylinderGeometry(.38,.06,1,7);
   const wakePaint = new THREE.MeshBasicMaterial({ color: 0xffefbe, transparent: true,
     opacity: .85, depthWrite: false, fog: false, toneMapped: false });
   const bombDirection = V(0,0,0);
   const makeBomb = () => {
     const root = new THREE.Group(), body = new THREE.Group();
-    const casing = new THREE.Mesh(bombHull,bombPaint);
-    casing.scale.set(.86,2.4,.86);
+    const casing = bombTemplate.clone();
+    casing.traverse(child => child.layers.set(flightLayer));
     body.add(casing);
-    box(body,bombSteel,0,-1.88,0,2.7,1.35,.22);
-    box(body,bombSteel,0,-1.88,0,.22,1.35,2.7);
     const trail = new THREE.Mesh(bombWake,wakePaint);
     const lock = impactOutline(root,.55,1.3,0xff903c,.96,7);
     const cross = aimCross(0xff903c);
@@ -968,8 +915,6 @@ export function createWorld(canvas, plane) {
     cross.dark.dispose();
     cross.light.dispose();
   };
-  const shellGeometry = new THREE.OctahedronGeometry(.88);
-  const shellMaterial = new THREE.MeshBasicMaterial({ color: 0xffe8b3, fog: false, toneMapped: false });
   const shellGlow = new THREE.SpriteMaterial({ map: glowTexture, color: 0xff5632, transparent: true,
     opacity: .95, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending });
   const tailGeometry = new THREE.CylinderGeometry(.37,.025,1,5);
@@ -995,6 +940,11 @@ export function createWorld(canvas, plane) {
   let battle = null, battleView = null;
   let viewportWidth, viewportHeight, currentMode;
 
+  const contacts=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({map:glowTexture,transparent:true,opacity:.815,color:0x101926,depthWrite:false}),96);
+  contacts.frustumCulled=false;
+  scene.add(contacts);
+  const shadowPose=new THREE.Object3D();
   const clearModels = (models) => {
     for (const model of models.values()) scene.remove(model);
     models.clear();
@@ -1033,9 +983,22 @@ export function createWorld(canvas, plane) {
       if (unit.alive) {
         const movement = Math.hypot(unit.x - model.group.position.x,unit.z - model.group.position.z);
         model.group.position.set(unit.x,ground(unit.x,unit.z)+.17,unit.z);
-        model.group.rotation.y = -unit.yaw;
+        const dx=(ground(unit.x+1,unit.z)-ground(unit.x-1,unit.z))*.5;
+        const dz=(ground(unit.x,unit.z+1)-ground(unit.x,unit.z-1))*.5;
+        shadowPose.position.copy(model.group.position);
+        shadowPose.position.y+=.19;
+        shadowPose.rotation.set(-Math.atan(dz),-unit.yaw,Math.atan(dx),'ZXY');
+        const tank=unit.kind==='tank';
+        shadowPose.scale.set(tank?10:4.49,1,tank?13:4.49);
+        shadowPose.updateMatrix();
+        contacts.setMatrixAt(contacts.count++,shadowPose.matrix);
+        if(tank) model.group.quaternion.copy(shadowPose.quaternion);
+        else model.group.rotation.y=-unit.yaw;
+        model.marker.visible=model.dot.visible=currentMode!=='title' && currentMode!=='result';
         if (model.leftLeg) {
           const stride = Math.sin(animation * 13 + unit.id) * (movement > .009 ? .51 : .07);
+          model.body.position.y=Math.abs(stride)*.21;
+          model.body.rotation.z=stride*.077;
           model.leftLeg.rotation.x = stride;
           model.rightLeg.rotation.x = -stride;
         }
@@ -1069,7 +1032,7 @@ export function createWorld(canvas, plane) {
       let model = inFlightShells.get(shell.id);
       if (!model) {
         model = new THREE.Group();
-        const head = new THREE.Mesh(shellGeometry,shellMaterial);
+        const head = shellTemplate.clone();
         const glow = new THREE.Sprite(shellGlow);
         glow.scale.set(7.1,7.1,1);
         model.add(head,glow,new THREE.Mesh(tailGeometry,tailMaterial));
@@ -1085,6 +1048,7 @@ export function createWorld(canvas, plane) {
       if (distance > 0) {
         shellVector.divideScalar(distance);
         tail.quaternion.setFromUnitVectors(axisUp,shellVector);
+        model.children[0].quaternion.copy(tail.quaternion);
         tail.position.copy(shellVector).multiplyScalar(-length * .5);
       }
     }
@@ -1167,15 +1131,31 @@ export function createWorld(canvas, plane) {
 
   function cameraMode(game, target, dt, animation, cut) {
     const player = game.player;
+    const portrait=camera.aspect<=.96;
+    if(camera.view?.enabled)camera.clearViewOffset();
     if (game.mode === 'title') {
-      const glide = Math.sin(animation * .27);
-      planePivot.position.set(-126 * MAP_SCALE + glide * 1.5,66 * MAP_SCALE + Math.sin(animation*.93)*.7,244 * MAP_SCALE);
-      planePivot.rotation.y = -.42;
-      aircraft.rotation.set(.06 + glide*.018,0,.105 + glide*.02);
-      eye.set(19 + glide * 2.5,11.8,26 + glide*2).add(planePivot.position);
-      nextLook.set(-12,-2,-2).add(planePivot.position);
-      camera.fov = viewportWidth < 730 ? 67 : 53;
-    } else if (game.mode === 'observe' || game.mode === 'result') {
+      const glide = Math.sin(animation*.22), lift=Math.sin(animation*.73)*.31;
+      planePivot.position.set(78+glide*2,113+lift,343);
+      planePivot.rotation.y = 2.205 + glide*.068;
+      aircraft.rotation.set(.048,0,.269+glide*.046);
+      const distance=portrait ? 26*.92/camera.aspect : 20.8;
+      eye.set(78+glide*2,115+distance*.315,343+distance);
+      nextLook.set(78+glide*2,115.45,343);
+      camera.fov=portrait ? 46 : THREE.MathUtils.radToDeg(2*Math.atan(.869/camera.aspect));
+      camera.setViewOffset(viewportWidth,viewportHeight,portrait?0:-viewportWidth*.183,
+        portrait?viewportHeight*.193:viewportHeight*.008,viewportWidth,viewportHeight);
+    } else if(game.mode==='result') {
+      const angle=animation*.064;
+      const radius=portrait ? 27 : game.result.victory?22:21;
+      const tank=game.enemies.find(u=>u.alive&&u.kind==='tank'&&!u.antiAir)||game.enemies.find(u=>u.alive&&u.kind==='tank');
+      const anchor=game.result.victory ? SUMMIT : tank||SUMMIT;
+      const y=ground(anchor.x,anchor.z);
+      eye.set(anchor.x+radius*Math.sin(.18*Math.sin(angle)+(game.result.victory?.9:.23)),y+(game.result.victory?12:9),anchor.z+radius*.76);
+      nextLook.set(anchor.x,y+(game.result.victory?7.1:2.61),anchor.z);
+      camera.fov=42;
+      camera.setViewOffset(viewportWidth,viewportHeight,portrait?0:-viewportWidth*.174,
+        portrait?viewportHeight*.213:0,viewportWidth,viewportHeight);
+    } else if (game.mode === 'observe') {
       const center = route(clamp(game.front + .084,.16,1.01));
       const angle = 2.68 + animation*.115;
       eye.set(center.x+Math.sin(angle)*126,ground(center.x,center.z)+72,center.z+Math.cos(angle)*122);
@@ -1231,10 +1211,13 @@ export function createWorld(canvas, plane) {
     sky.position.copy(camera.position);
   }
 
+  const showExhibit = exhibit(renderer,plane,()=>window.dispatchEvent(new Event('resize')));
   function render(game, dt, animation, cut = false) {
     const player = game.player;
+    if(game.mode==='title'&&showExhibit(dt))return null;
     const target = game.mode === 'flight' ? bombTarget(player) : null;
     if (target) target.y = ground(target.x,target.z) + 1.35;
+    if(currentMode!=='result'&&game.mode==='result')effects.clear();
     if (game.mode !== 'title') {
       const runway = 1 - smooth(clamp((player.launch - 1) / .45,0,1));
       planePivot.position.set(player.x,player.y - runway * 1.35,player.z);
@@ -1254,7 +1237,7 @@ export function createWorld(canvas, plane) {
     flames.forEach((flame,index) => {
       const length = .38 + thrust * (.70 + Math.sin(animation * 36 + index) * .18);
       flame.scale.y = length;
-      flame.position.z = 8.72 + length * .78;
+      flame.position.z = 8.94 + length * .78;
     });
     if (gear) {
       const retract = smooth(clamp((player.launch - 1.26) / .77,0,1));
@@ -1269,12 +1252,21 @@ export function createWorld(canvas, plane) {
     }
     oceanUniforms.clock.value = animation;
 
+    contacts.count=0;
     syncUnits(game.enemies,modelEnemies,enemyPaint,animation,game.mode === 'flight');
     syncUnits(game.allies,modelFriends,friendlyPaint,animation,false);
-    syncShells(game.shells);
+    contacts.instanceMatrix.needsUpdate=true;
+    syncShells(game.mode==='result'?[]:game.shells);
     const summitCaptured = game.result?.victory === true;
     banner.material = summitCaptured ? blue : red;
-    banner.rotation.y = Math.sin(animation*3.5)*.38;
+    const cloth=banner.geometry.attributes.position;
+    for(let i=0;i<cloth.count;i++){
+      const x=cloth.getX(i);
+      cloth.setZ(i,x*.105*Math.sin(x*1.51+cloth.getY(i)*.26-animation*3.71));
+    }
+    cloth.needsUpdate=true;
+    banner.rotation.y = .55+Math.sin(animation*1.35)*.1;
+    beam.visible=game.mode === 'flight' || game.mode === 'observe';
     beam.material.color.setHex(summitCaptured ? 0x60f0ff : 0xffbc70);
     flag.rotation.y = Math.sin(animation*1.6)*.11;
 
@@ -1304,7 +1296,7 @@ export function createWorld(canvas, plane) {
     }
 
     const keep = new Set();
-    for (const bomb of game.bombs) {
+    for (const bomb of game.mode==='result'?[]:game.bombs) {
       keep.add(bomb.id);
       let model = inFlightBombs.get(bomb.id);
       if (!model) {

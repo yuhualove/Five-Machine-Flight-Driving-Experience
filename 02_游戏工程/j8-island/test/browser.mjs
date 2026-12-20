@@ -10,7 +10,7 @@ const project = fileURLToPath(new URL('../',import.meta.url));
 const out = resolve(project,'artifacts');
 const html = process.argv[2] ? resolve(process.argv[2]) : resolve(project,'../../03_试玩包/歼8海岛战役.html');
 const url = pathToFileURL(html).href;
-const browser = await chromium.launch({ channel: 'chrome',headless: true });
+const browser = await chromium.launch({ channel: process.env.J8_BROWSER || 'chrome',headless: true, args:['--disable-gpu-watchdog','--disable-background-networking','--disable-gpu-shader-disk-cache'] });
 const profile = { viewport: { width:1440,height:900 }, deviceScaleFactor: 1 };
 const page = await browser.newPage(profile);
 const failures = [];
@@ -66,7 +66,7 @@ async function completeCampaign({ sacrifice = false } = {}) {
   assert.equal(game.result.alive,expectedSurvival);
   assert.equal(game.result.sorties,2);
   assert.match(await page.locator('#result-copy').innerText(),expectedSurvival ? /保持飞行/ : /已坠毁/);
-  console.log(`Chrome / ${expectedSurvival ? 'survival' : 'after a crash'}: ${game.result.time.toFixed(1)} s, ${game.result.sorties} sorties, ${game.result.removed} cleared`);
+  console.log(`Browser / ${expectedSurvival ? 'survival' : 'after a crash'}: ${game.result.time.toFixed(1)} s, ${game.result.sorties} sorties, ${game.result.removed} cleared`);
 }
 
 try {
@@ -75,6 +75,18 @@ try {
   await page.locator('#start').waitFor();
   assert.match(await page.locator('h1').innerText(),/最后的\s*空中支援/);
   assert.equal(await page.locator('#scene').evaluate(canvas => !!canvas.getContext('webgl2')),true);
+  if(process.env.J8_CAPTURE==='1')await capture('01_主界面.png');
+  await page.locator('#inspect').click();
+  const tabs=page.locator('#picker button');
+  assert.equal(await tabs.count(),5);
+  for(let i=0;i<5;i++){
+    await tabs.nth(i).click();
+    assert.equal(await tabs.nth(i).innerText(),await page.locator('#model-title').innerText());
+    assert.ok(Number(await page.locator('#rotate').getAttribute('data-draws'))>0, 'gallery model must render '+i);
+    assert.equal(await page.locator('#intro').isVisible(),false);
+    if(process.env.J8_CAPTURE==='1')await capture('装备'+i+'.png');
+  }
+  await page.keyboard.press('Escape');
   await page.locator('#intro-audio').click();
   assert.equal(await page.locator('#intro-audio').innerText(),'音效关');
   await page.locator('#start').click();
@@ -126,6 +138,8 @@ try {
   assert.equal(defeat.result.victory,false);
   assert.equal(defeat.result.alive,false);
   assert.equal(defeat.shotsFired,0);
+  assert.equal(await page.locator('#result').getAttribute('data-outcome'),'loss');
+  if(process.env.J8_CAPTURE==='1')await capture('05_撤离.png');
   await page.locator('#menu').click();
 
   await page.locator('#start').click();
@@ -151,12 +165,14 @@ try {
   assert.ok((await read()).time < .01);
   if (process.env.J8_FULL_FLIGHT === '1') {
     await completeCampaign();
+    assert.equal(await page.locator('#result').getAttribute('data-outcome'),'win');
+    if(process.env.J8_CAPTURE==='1')await capture('06_胜利.png');
     await page.locator('#replay').click();
     await completeCampaign({ sacrifice:true });
   }
   assert.deepEqual(outgoing,[]);
   assert.deepEqual(failures,[]);
-  console.log('Chrome / offline file: title, WebGL2, audio toggle, takeoff, aiming, hit, crash, observation, pause, defeat, turning, climbing, restart verified');
+  console.log('Browser / offline file: title, WebGL2, audio toggle, takeoff, aiming, hit, crash, observation, pause, defeat, turning, climbing, restart verified');
 } finally {
   await browser.close();
 }

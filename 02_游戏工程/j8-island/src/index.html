@@ -14,16 +14,25 @@
 <div class="glass-frame"></div>
 <div id="boot"><i></i><span>正在连接海岛战场</span></div>
 <main id="intro" class="screen" hidden>
-  <header class="intro-head"><span class="brand"><i></i> 海空联络处</span><span class="intro-head-right">海岛战役 <b></b> 歼-8E</span></header>
-  <div class="intro-body">
-    <p class="eyebrow"><i></i> 海岛战役</p>
+  <header class="mast"><span class="identity"><svg viewBox="0 0 66 36" aria-hidden="true"><path fill="currentColor" d="M0 8h23l7 9 3-17 4 17 7-9h22L51 21H40l-7 15-7-15H15z"/><path fill="var(--warm)" d="M1 1h19l3 4H6zm42 4 3-4h19l-5 4z"/></svg>五机试飞场</span><div class="top-actions"><button id="intro-audio" class="quiet" type="button" aria-pressed="true">音效开</button></div></header>
+  <div class="brief">
+    <p class="operation"><i></i>海岛战役 <span>ISLAND OPS</span></p>
     <h1>最后的<br><em>空中支援</em></h1>
-    <p class="intro-copy">蓝军被压在山脚。歼-8E 自动离舰，把落点圈对准红色敌军投放，掩护蓝军夺取山顶。</p>
-    <button id="start" class="primary" type="button">起飞出击 <span aria-hidden="true">↗</span></button>
-    <div class="intro-keys"><span><kbd>W</kbd><kbd>S</kbd> 加速／减速</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span></div>
+    <p class="lead">蓝军被压在山脚。歼-8E 自动离舰并持续前飞，<br>把落点圈对准红色敌军投放，掩护蓝军夺取山顶。</p>
+    <div class="launch">
+      <button id="start" class="primary" type="button">起飞出击 <svg width="26" height="19" viewBox="0 0 26 19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0 10H23M15 2l8 8-8 8"/></svg></button>
+      <button id="inspect" class="quiet" type="button"><svg width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 1 17 5v10l-8 4-8-4V5L9 1Zm0 18V9L1 5m8 4 8-4"/></svg>装备图鉴</button>
+    </div>
   </div>
-  <footer class="intro-foot"><span class="intro-foot-left">单机战役</span><button id="intro-audio" class="quiet" type="button" aria-pressed="true">音效开</button></footer>
+  <div class="air-caption"><b>歼-8E</b><small>截击机 &nbsp; / &nbsp; 海岛涂装</small></div>
+  <footer class="footline"><div class="intro-keys"><span><kbd>W</kbd><kbd>S</kbd> 加减速</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span><span><kbd>Esc</kbd> 暂停</span></div><span class="notice">单机街机模式 &nbsp; / &nbsp; 飞行与武器为游戏设定</span></footer>
 </main>
+<dialog id="gallery" aria-labelledby="model-title">
+  <header class="mast"><span class="identity"><svg viewBox="0 0 66 36" aria-hidden="true"><path fill="currentColor" d="M0 8h23l7 9 3-17 4 17 7-9h22L51 21H40l-7 15-7-15H15z"/><path fill="var(--warm)" d="M1 1h19l3 4H6zm42 4 3-4h19l-5 4z"/></svg>五机试飞场</span><button id="close-gallery" class="quiet">退出图鉴　×</button></header>
+  <div id="rotate" role="group" tabindex="0" aria-label="拖动或用 A、D 键旋转模型"></div>
+  <div class="exhibit-copy" aria-live="polite"><p class="operation" id="model-type"></p><h2 id="model-title"></h2><p id="model-text"></p></div>
+  <div class="collection"><p>拖动旋转模型　 /　左右键切换</p><div id="picker"></div></div>
+</dialog>
 <main id="flight" class="screen" tabindex="-1" hidden>
   <header class="hud-head">
     <div class="hud-order"><span class="eyebrow"><i></i> 目标 · 友军夺取山顶</span><strong id="order">自动离舰</strong><small id="order-sub">离舰后可控制飞行</small></div>
@@ -78,9 +87,14 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1"><h2 id="paused-title">战斗暂停</h2><p id="pause-reason" hidden>已离开游戏窗口。返回后可继续。</p><div class="dialog-actions"><button id="resume" class="primary">继续 <span aria-hidden="true">↗</span></button><button id="restart" class="quiet">重新出击</button><button id="pause-audio" class="quiet">音效开</button></div></div>
 </div>
 <div id="result" class="dialog-screen" hidden>
-  <div class="dialog result-panel" role="dialog" aria-modal="true" aria-labelledby="result-title" tabindex="-1"><p class="eyebrow"><i></i> 战役结算</p><h2 id="result-title"></h2><p id="result-copy"></p>
-    <div class="result-stats"><div><small>出击</small><b id="stat-sorties"></b></div><div><small>清除火力</small><b id="stat-removed"></b></div><div><small>用时</small><b id="stat-time"></b></div></div>
-    <div class="dialog-actions"><button id="replay" class="primary">重新出击 <span>↗</span></button><button id="menu" class="quiet">返回标题</button></div>
+  <header class="mast"><span class="identity"><svg viewBox="0 0 66 36" aria-hidden="true"><path fill="currentColor" d="M0 8h23l7 9 3-17 4 17 7-9h22L51 21H40l-7 15-7-15H15z"/><path fill="var(--warm)" d="M1 1h19l3 4H6zm42 4 3-4h19l-5 4z"/></svg>五机试飞场</span><span class="file-label">海岛战役　 /　行动报告</span></header>
+  <div class="dialog debrief" role="dialog" aria-modal="true" aria-labelledby="result-title" tabindex="-1">
+    <p class="operation"><i></i><span id="outcome"></span></p>
+    <h2 id="result-title"></h2><p id="result-copy"></p>
+    <div class="result-stats"><div><small>出击架次</small><b id="stat-sorties"></b></div><div><small>清除火力</small><b id="stat-removed"></b></div><div><small>战役用时</small><b id="stat-time"></b></div></div>
+    <div class="trace"><div><b>友军推进</b><span id="final-front"></span></div><svg viewBox="0 0 400 48" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1H400M0 24H400M0 47H400" stroke="#def6ff40" stroke-dasharray="4 4"/><path id="history-shade" opacity=".16" fill="currentColor"/><path id="history-line" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+    <div id="debrief-tip"></div>
+    <div class="launch"><button id="replay" class="primary">重新出击 <svg width="26" height="19" viewBox="0 0 26 19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0 10H23M15 2l8 8-8 8"/></svg></button><button id="menu" class="quiet">返回主界面</button></div>
   </div>
 </div>
 <!--SCRIPT-->
