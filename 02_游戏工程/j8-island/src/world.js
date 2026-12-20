@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HOME, SUMMIT, clamp, ground, terrainHeight, route, seeded, bombTarget, needsResupply } from './sim.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { MAP_SCALE, HOME, SUMMIT, clamp, ground, terrainHeight, route, seeded, bombTarget, needsResupply } from './sim.js';
 
 const smooth = (value) => value * value * (3 - 2 * value);
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -40,7 +43,7 @@ export async function loadPlane(base64) {
 }
 
 function backdrop(scene) {
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1360, 28, 15), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1360 * MAP_SCALE, 28, 15), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { sun: { value: V(-0.65, 0.35, -0.67).normalize() } },
     vertexShader: `
@@ -73,7 +76,7 @@ function backdrop(scene) {
   scene.add(sky);
 
   const oceanUniforms = { clock: { value: 0 } };
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 1, 1), new THREE.ShaderMaterial({
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(2800 * MAP_SCALE, 2800 * MAP_SCALE, 1, 1), new THREE.ShaderMaterial({
     uniforms: oceanUniforms,
     vertexShader: `
       varying vec3 vWorld;
@@ -93,13 +96,13 @@ function backdrop(scene) {
         return length(p) - .075 * sin(5. * a + .5) - .055 * cos(3. * a - .7) - .026 * sin(11. * a);
       }
       void main() {
-        vec2 p = vWorld.xz;
+        vec2 p = vWorld.xz / ${MAP_SCALE.toFixed(3)};
         float depth = shore(p - vec2(7.,-20.), vec2(241.,177.));
         depth = min(depth, shore(p - vec2(-392.,-112.),vec2(57.,35.)));
         depth = min(depth, shore(p - vec2(384.,51.),vec2(59.,36.)));
         depth = min(depth, shore(p - vec2(300.,-307.),vec2(90.,48.)));
         depth = min(depth, shore(p - vec2(-317.,-380.),vec2(115.,41.)));
-        float d = length(cameraPosition - vWorld);
+        float d = length(cameraPosition - vWorld) / ${MAP_SCALE.toFixed(3)};
         float detail = 1. - smoothstep(275., 800., d);
         float ripples = sin(p.x * .11 + p.y * .32 + clock * 1.8
              + sin(p.x * .043 + p.y * .032 + clock * .24) * 2.2);
@@ -136,7 +139,7 @@ function addTerrain(scene) {
   const sample = (i, j) => {
     const x = i * 8 + (j % 2) * 4 + 1.6 * Math.sin(i * 11 + j * 7.3);
     const z = j * 8 + 1.35 * Math.sin(i * 13.3 - j * 9);
-    return [x, terrainHeight(x, z), z];
+    return [x * MAP_SCALE, terrainHeight(x * MAP_SCALE, z * MAP_SCALE), z * MAP_SCALE];
   };
   const grassA = tint(0x617541);
   const grassB = tint(0x8a8b4b);
@@ -210,7 +213,7 @@ function addVegetation(scene) {
   const random = seeded(511);
   const object = new THREE.Object3D();
   const matrix = (mesh, index, x, y, z, sx, sy, sz, rotation, color) => {
-    object.position.set(x,y,z);
+    object.position.set(x * MAP_SCALE,y,z * MAP_SCALE);
     object.scale.set(sx,sy,sz);
     object.rotation.set(0,rotation,0);
     object.updateMatrix();
@@ -223,7 +226,7 @@ function addVegetation(scene) {
   for (let n = 0; n < 10100; n++) {
     const x = (random() - .5) * 862;
     const z = (random() - .54) * 598;
-    const height = terrainHeight(x,z);
+    const height = terrainHeight(x * MAP_SCALE,z * MAP_SCALE);
     if (height < .9) continue;
     const size = .65 + random() * 1.0;
     const angle = random() * 7;
@@ -265,6 +268,7 @@ function polygon(group, material, outline, y) {
 
 function addCarrier(scene) {
   const carrier = new THREE.Group();
+  carrier.scale.set(MAP_SCALE,1,MAP_SCALE);
   carrier.position.set(HOME.x, 0, HOME.z);
   scene.add(carrier);
   const outline = [[-12,79],[13,79],[18,53],[22,7],[19,-53],[13,-71],[8,-86],[-5,-91],[-15,-81],[-19,-55],[-23,-3],[-20,29]];
@@ -330,7 +334,7 @@ function addLookout(scene) {
   scene.add(devices);
   for (const [x,z,rotation] of [[142,-123,.54],[135,-110,.54],[127,-123,.3],[81,-90,-.43],[77,-76,-.35],[-103,65,-.2],[-98,51,-.2]]) {
     const site = new THREE.Group();
-    site.position.set(x, ground(x,z), z);
+    site.position.set(x * MAP_SCALE,ground(x * MAP_SCALE,z * MAP_SCALE),z * MAP_SCALE);
     site.rotation.y = rotation;
     devices.add(site);
     const sx = 4 + random() * 3;
@@ -345,6 +349,7 @@ function addLookout(scene) {
     }
   }
   const flag = new THREE.Group();
+  flag.scale.setScalar(1.4);
   flag.position.set(SUMMIT.x, ground(SUMMIT.x,SUMMIT.z), SUMMIT.z);
   scene.add(flag);
   box(flag,concrete,0,.55,0,5.1,.95,4.4);
@@ -381,7 +386,8 @@ function clouds(scene) {
     for (let i = 0; i < 11; i++) {
       const cloud = new THREE.Sprite(material);
       cloud.position.set(x + (random() - .5) * 194,y + (random() - .5) * 21,z + (random() - .5) * 72);
-      cloud.scale.set(70 + random() * 110,12 + random() * 15,1);
+      cloud.position.multiplyScalar(MAP_SCALE);
+      cloud.scale.set((70 + random() * 110) * MAP_SCALE,(12 + random() * 15) * MAP_SCALE,1);
       scene.add(cloud);
     }
   }
@@ -429,12 +435,12 @@ function impactOutline(scene, width, height, color, opacity, order) {
   scene.add(mesh);
   return {
     mesh,
-    place(x,z,radius) {
+    place(x,z,radius,weight = 1) {
       for (let part = 0; part <= segments; part++) {
         const angle = part / segments * Math.PI * 2;
         const sine = Math.sin(angle), cosine = Math.cos(angle);
         for (let side = 0; side <= 1; side++) {
-          const edge = radius + width * (side - .5);
+          const edge = radius + weight * width * (side - .5);
           const sx = x + edge * sine, sz = z + edge * cosine;
           positions.setXYZ(part * 2 + side,sx,ground(sx,sz) + height,sz);
         }
@@ -538,42 +544,88 @@ function makeUnit(palette, unit, glowTexture) {
 }
 
 function makeWarning(scene) {
-  const geometry = new THREE.BufferGeometry();
-  const positions = new THREE.BufferAttribute(new Float32Array(42 * 3),3).setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('position',positions);
-  const line = new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({
-    color: 0xff6554, transparent: true, depthWrite: false, toneMapped: false, fog: false,
+  const points = new Float32Array(21 * 6);
+  const geometry = new LineSegmentsGeometry().setPositions(points);
+  const buffer = geometry.attributes.instanceStart.data.setUsage(THREE.DynamicDrawUsage);
+  const line = new THREE.Group();
+  const lock = new THREE.Group();
+  for (const [color, width, border, order] of [[0x391820,5.2,3.0,5],[0xff6754,2.4,1.5,6]]) {
+    const material = new LineMaterial({ color, linewidth: width, transparent: true, depthWrite: false,
+      toneMapped: false, fog: false, depthTest: false });
+    const beam = new LineSegments2(geometry,material);
+    beam.frustumCulled = false;
+    beam.renderOrder = order;
+    line.add(beam);
+    const arcMaterial = new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false,
+      toneMapped: false, fog: false, transparent: true });
+    const arc = new THREE.RingGeometry(16 - border * .5,16 + border * .5,10,1,.13,Math.PI / 2 - .26);
+    for (let segment = 0; segment < 4; segment++) {
+      const ring = new THREE.Mesh(arc,arcMaterial);
+      ring.rotation.z = segment * Math.PI / 2;
+      ring.renderOrder = order + 1;
+      lock.add(ring);
+    }
+  }
+  const pointerGeometry = new THREE.BufferGeometry();
+  pointerGeometry.setAttribute('position',new THREE.Float32BufferAttribute([
+    -8,-5,0, 5,0,0, -8,5,0, -4,0,0, -8,-5,0, -8,5,0,
+  ],3));
+  const pointer = new THREE.Mesh(pointerGeometry,new THREE.MeshBasicMaterial({
+    color: 0xff8a6d, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+    toneMapped: false, fog: false, transparent: true,
   }));
-  line.frustumCulled = false;
-  line.renderOrder = 11;
-  const lock = new THREE.Mesh(new THREE.OctahedronGeometry(1.48),new THREE.MeshBasicMaterial({
-    color: 0xff644f, transparent: true, depthWrite: false, toneMapped: false, fog: false, wireframe: true,
-  }));
-  lock.renderOrder = 11;
-  scene.add(line,lock);
-  return { line, lock, positions };
+  pointer.renderOrder = 9;
+  scene.add(line,lock,pointer);
+  return { line, lock, pointer, points, buffer, geometry, projection: V(0,0,0), muzzle: V(0,0,0) };
 }
 
-function paintWarning(warning, unit, animation, charge) {
-  const { line, lock, positions } = warning;
+function paintWarning(warning, unit, camera, width, height, animation, charge) {
+  const { line, lock, pointer, points, buffer, geometry, projection, muzzle } = warning;
   const { x, y, z } = unit.lock;
   const startY = ground(unit.x,unit.z) + 3.7;
-  const dx = x - unit.x, dy = y - startY, dz = z - unit.z;
-  const count = clamp(Math.round(Math.hypot(dx,dy,dz) / 6),4,21);
-  for (let index = 0; index < count; index++) {
-    const start = index / count;
-    const end = (index + .54) / count;
-    positions.setXYZ(index * 2,unit.x + dx * start,startY + dy * start,unit.z + dz * start);
-    positions.setXYZ(index * 2 + 1,unit.x + dx * end,startY + dy * end,unit.z + dz * end);
-  }
-  positions.needsUpdate = true;
-  line.geometry.setDrawRange(0,count * 2);
-  const pulse = .5 + .5 * Math.sin(animation * 23);
-  line.material.opacity = .37 + .43 * charge + .15 * pulse;
-  lock.material.opacity = .65 + .32 * pulse;
   lock.position.set(x,y + .85,z);
-  lock.scale.setScalar(1 + .55 * pulse);
-  lock.rotation.y = animation * 2.4;
+  projection.copy(lock.position).project(camera);
+  if (projection.z > 1) projection.negate();
+  const upper = width <= 550 ? .47 : .58;
+  const right = projection.y < -.35 ? (width <= 550 ? .21 : .65) : .9;
+  const clampedX = clamp(projection.x,-.87,right);
+  const clampedY = clamp(projection.y,-.48,upper);
+  const offscreen = projection.x !== clampedX || projection.y !== clampedY;
+  const arrowAngle = Math.atan2((projection.y - clampedY) * height,(projection.x - clampedX) * width);
+  if (offscreen) lock.position.set(clampedX,clampedY,.8).unproject(camera);
+
+  muzzle.set(unit.x,startY,unit.z).project(camera);
+  if (muzzle.z > 1) muzzle.negate();
+  const sourceRight = muzzle.y < -.35 ? (width <= 550 ? .30 : .79) : 1;
+  const sourceX = clamp(muzzle.x,-1,sourceRight);
+  const sourceY = clamp(muzzle.y,-.61,upper + .16);
+  const dx = clampedX - sourceX;
+  const dy = clampedY - sourceY;
+  const span = Math.hypot(dx * width,dy * height) * .5;
+  const count = span < 37 ? 0 : clamp(Math.round(span / 17),2,21);
+  const reach = 1 - 18 / Math.max(20,span);
+  for (let index = 0; index < count; index++) {
+    const start = index / count * reach;
+    const end = (index + .58) / count * reach;
+    const offset = index * 6;
+    projection.set(sourceX + dx * start,sourceY + dy * start,.80).unproject(camera).toArray(points,offset);
+    projection.set(sourceX + dx * end,sourceY + dy * end,.80).unproject(camera).toArray(points,offset + 3);
+  }
+  geometry.instanceCount = count;
+  buffer.needsUpdate = true;
+  const pulse = .5 + .5 * Math.sin(animation * 15);
+  line.children[0].material.opacity = .85;
+  line.children[1].material.opacity = .78 + .13 * pulse;
+  pointer.visible = offscreen;
+  if (offscreen) {
+    pointer.position.copy(lock.position);
+    faceCamera(pointer,camera,height,1.5);
+    pointer.rotateZ(arrowAngle);
+    pointer.material.opacity = .85 + .15 * pulse;
+  }
+  faceCamera(lock,camera,height,1.10 + .36 * (1 - charge) + .14 * pulse);
+  lock.children[0].material.opacity = .86;
+  lock.children[4].material.opacity = .89 + .11 * pulse;
 }
 
 function createEffects(scene, glowTexture) {
@@ -820,9 +872,9 @@ export function createWorld(canvas, plane) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
-  scene.fog = new THREE.FogExp2(0x90b9c6,.00152);
-  const camera = new THREE.PerspectiveCamera(57,1,.75,1720);
-  const battleCamera = new THREE.PerspectiveCamera(45,1,1.2,1720);
+  scene.fog = new THREE.FogExp2(0x90b9c6,.00152 / MAP_SCALE);
+  const camera = new THREE.PerspectiveCamera(57,1,.75,1720 * MAP_SCALE);
+  const battleCamera = new THREE.PerspectiveCamera(45,1,1.2,1720 * MAP_SCALE);
   const flightLayer = 1;
   camera.layers.enable(flightLayer);
   const amb = new THREE.HemisphereLight(0xc2e5f7,0x665643,2.28);
@@ -887,8 +939,35 @@ export function createWorld(canvas, plane) {
       side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   beam.position.set(SUMMIT.x,ground(SUMMIT.x,SUMMIT.z)+24,SUMMIT.z);
   scene.add(beam);
-  const bombMaterial = flat(0xffd798);
-  const bombGeometry = new THREE.SphereGeometry(.72,6,4);
+  const bombHull = new THREE.SphereGeometry(1,10,8);
+  const bombPaint = flat(0xffb335), bombSteel = matte(0x253747);
+  const bombWake = new THREE.CylinderGeometry(.38,.06,1,7);
+  const wakePaint = new THREE.MeshBasicMaterial({ color: 0xffefbe, transparent: true,
+    opacity: .85, depthWrite: false, fog: false, toneMapped: false });
+  const bombDirection = V(0,0,0);
+  const makeBomb = () => {
+    const root = new THREE.Group(), body = new THREE.Group();
+    const casing = new THREE.Mesh(bombHull,bombPaint);
+    casing.scale.set(.86,2.4,.86);
+    body.add(casing);
+    box(body,bombSteel,0,-1.88,0,2.7,1.35,.22);
+    box(body,bombSteel,0,-1.88,0,.22,1.35,2.7);
+    const trail = new THREE.Mesh(bombWake,wakePaint);
+    const lock = impactOutline(root,.55,1.3,0xff903c,.96,7);
+    const cross = aimCross(0xff903c);
+    root.add(body,trail,cross.group);
+    root.traverse(child => child.layers.set(flightLayer));
+    scene.add(root);
+    return { root,body,trail,lock,cross };
+  };
+  const removeBomb = ({ root,lock,cross }) => {
+    scene.remove(root);
+    lock.mesh.geometry.dispose();
+    lock.mesh.material.dispose();
+    for (const part of cross.group.children) part.geometry.dispose();
+    cross.dark.dispose();
+    cross.light.dispose();
+  };
   const shellGeometry = new THREE.OctahedronGeometry(.88);
   const shellMaterial = new THREE.MeshBasicMaterial({ color: 0xffe8b3, fog: false, toneMapped: false });
   const shellGlow = new THREE.SpriteMaterial({ map: glowTexture, color: 0xff5632, transparent: true,
@@ -907,6 +986,7 @@ export function createWorld(canvas, plane) {
   const axisUp = V(0,1,0);
   const aimProjection = V(0,0,0);
   const rimProjection = V(0,0,0);
+  const noseProjection = V(0,0,0);
   const eye = V(0,0,0);
   const look = V(0,0,0);
   const nextLook = V(0,0,0);
@@ -924,12 +1004,16 @@ export function createWorld(canvas, plane) {
       scene.remove(model.group);
       model.dot.material.dispose();
       if (model.warning) {
-        const { line, lock } = model.warning;
-        scene.remove(line,lock);
-        line.geometry.dispose();
-        line.material.dispose();
-        lock.geometry.dispose();
-        lock.material.dispose();
+        const { line, lock, pointer, geometry } = model.warning;
+        scene.remove(line,lock,pointer);
+        geometry.dispose();
+        pointer.geometry.dispose();
+        pointer.material.dispose();
+        for (const beam of line.children) beam.material.dispose();
+        for (const segment of [lock.children[0],lock.children[4]]) {
+          segment.geometry.dispose();
+          segment.material.dispose();
+        }
       }
     }
     models.clear();
@@ -945,7 +1029,7 @@ export function createWorld(canvas, plane) {
       model.group.visible = unit.alive;
       const charging = activeFlight && unit.alive && unit.antiAir && unit.lock && unit.airCharge > 0;
       if (charging && !model.warning) model.warning = makeWarning(scene);
-      if (model.warning) model.warning.line.visible = model.warning.lock.visible = !!charging;
+      if (model.warning) model.warning.line.visible = model.warning.lock.visible = model.warning.pointer.visible = !!charging;
       if (unit.alive) {
         const movement = Math.hypot(unit.x - model.group.position.x,unit.z - model.group.position.z);
         model.group.position.set(unit.x,ground(unit.x,unit.z)+.17,unit.z);
@@ -964,7 +1048,7 @@ export function createWorld(canvas, plane) {
           model.dot.material.color.setHex(0xff2811);
           model.dot.material.opacity = .52 + pulse * .42;
           model.dot.scale.setScalar(5.2 + pulse * 5.4);
-          paintWarning(model.warning,unit,animation,charge);
+          paintWarning(model.warning,unit,camera,viewportWidth,viewportHeight,animation,charge);
         } else {
           if (model.turret) {
             model.turret.rotation.y = 0;
@@ -1085,11 +1169,11 @@ export function createWorld(canvas, plane) {
     const player = game.player;
     if (game.mode === 'title') {
       const glide = Math.sin(animation * .27);
-      planePivot.position.set(-126 + glide * 1.5,66 + Math.sin(animation*.93)*.7,244);
+      planePivot.position.set(-126 * MAP_SCALE + glide * 1.5,66 * MAP_SCALE + Math.sin(animation*.93)*.7,244 * MAP_SCALE);
       planePivot.rotation.y = -.42;
       aircraft.rotation.set(.06 + glide*.018,0,.105 + glide*.02);
-      eye.set(-107 + glide * 4,77.8,270 + glide*2);
-      nextLook.set(-138 + glide * 1.2,64,242);
+      eye.set(19 + glide * 2.5,11.8,26 + glide*2).add(planePivot.position);
+      nextLook.set(-12,-2,-2).add(planePivot.position);
       camera.fov = viewportWidth < 730 ? 67 : 53;
     } else if (game.mode === 'observe' || game.mode === 'result') {
       const center = route(clamp(game.front + .084,.16,1.01));
@@ -1098,32 +1182,28 @@ export function createWorld(canvas, plane) {
       nextLook.set(center.x,ground(center.x,center.z)+4,center.z);
       camera.fov = 54;
     } else {
-      const follow = cut ? 1 : 1 - Math.exp(-13 * dt);
+      const follow = cut ? 1 : 1 - Math.exp(-4.2 * dt);
       const turn = player.yaw - chaseYaw;
       chaseYaw += Math.atan2(Math.sin(turn),Math.cos(turn)) * follow;
       const sine = Math.sin(chaseYaw), cosine = Math.cos(chaseYaw);
       const airborne = smooth(clamp((player.launch - .75) / 1.8,0,1));
-      const narrow = clamp(camera.aspect / 1.5,.54,1);
-      const targetHeight = target ? Math.max(0,player.y - target.y) : player.y;
-      const behind = THREE.MathUtils.lerp(31,38,airborne);
-      const shoulder = (24 * narrow + 9 * (1 - narrow)) * airborne * (1 - .38 * smooth(clamp((targetHeight - 75) / 85,0,1)));
-      const rise = THREE.MathUtils.lerp(11.5,24 + targetHeight * .31,airborne);
+      const compact = clamp((1.3 - camera.aspect) / .84,0,1);
+      const high = smooth(clamp((player.y - 48) / 100,0,1));
+      const behind = THREE.MathUtils.lerp(39,58 - high * 12,airborne);
+      const shoulder = (50 - compact * 29) * airborne;
+      const rise = THREE.MathUtils.lerp(16,62 + high * 23,airborne);
       eye.set(player.x - sine * behind + cosine * shoulder,player.y + rise,
         player.z + cosine * behind + sine * shoulder);
       eye.y = Math.max(eye.y,ground(eye.x,eye.z) + 9);
 
-      const forward = target ? Math.hypot(target.x - eye.x,target.z - eye.z) : 75;
-      const distance = target ? Math.hypot(forward,target.y - eye.y) : 96;
-      const field = clamp(58 * (96 / distance) ** .9,24,66);
-      camera.fov = THREE.MathUtils.lerp(54 + player.speed * .13 + 15 * (1 - narrow),
-        field + 13 * (1 - narrow),airborne);
-      const halfField = Math.tan(THREE.MathUtils.degToRad(camera.fov) * .5);
-      const targetYaw = target ? Math.atan2(target.x - eye.x,eye.z - target.z)
-        - Math.atan(.08 * halfField * camera.aspect) : chaseYaw;
-      const pitchOffset = Math.atan((.19 - (1 - narrow) * .52) * halfField);
-      const targetPitch = target ? Math.atan2(target.y - eye.y,forward) + pitchOffset : -.22;
-      chasePitch = THREE.MathUtils.lerp(chasePitch,THREE.MathUtils.lerp(-.22,targetPitch,airborne),follow);
-      const viewYaw = chaseYaw + Math.atan2(Math.sin(targetYaw - chaseYaw),Math.cos(targetYaw - chaseYaw)) * airborne;
+      // Keep a stable lens over hills. The lagging boom shows the jet banking into the turn.
+      camera.fov = THREE.MathUtils.lerp(58,62 - 9 * high,airborne) + 16 * compact;
+      const forward = Math.hypot(target.x - eye.x,target.z - eye.z);
+      const bearing = Math.atan2(target.x - eye.x,eye.z - target.z);
+      const offset = Math.atan2(Math.sin(bearing - chaseYaw),Math.cos(bearing - chaseYaw));
+      const viewYaw = chaseYaw + (offset - .12 * (1 - compact)) * airborne;
+      const pitch = Math.atan2(target.y - eye.y,forward) - .035;
+      chasePitch = THREE.MathUtils.lerp(chasePitch,THREE.MathUtils.lerp(-.24,pitch,airborne),follow);
       look.set(eye.x + Math.sin(viewYaw) * 100,eye.y + Math.tan(chasePitch) * 100,eye.z - Math.cos(viewYaw) * 100);
       const trauma = effects.shake();
       camera.position.copy(eye);
@@ -1139,6 +1219,15 @@ export function createWorld(canvas, plane) {
     if (game.mode === 'flight') camera.rotateZ(player.bank * .095);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    if (game.mode === 'flight' && player.launch >= 2.7) {
+      aircraft.updateWorldMatrix(true,false);
+      noseProjection.set(0,2.2,-9.55).applyMatrix4(aircraft.matrixWorld).project(camera);
+      const topMargin = viewportWidth <= 550 ? 154 : viewportHeight <= 580 ? 102 : 97;
+      const safeTop = 1 - 2 * topMargin / viewportHeight;
+      const correction = clamp(noseProjection.y - safeTop,0,.45);
+      camera.projectionMatrix.elements[9] += correction;
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    }
     sky.position.copy(camera.position);
   }
 
@@ -1146,8 +1235,6 @@ export function createWorld(canvas, plane) {
     const player = game.player;
     const target = game.mode === 'flight' ? bombTarget(player) : null;
     if (target) target.y = ground(target.x,target.z) + 1.35;
-    cameraMode(game,target,dt,animation,cut || currentMode !== game.mode);
-    currentMode = game.mode;
     if (game.mode !== 'title') {
       const runway = 1 - smooth(clamp((player.launch - 1) / .45,0,1));
       planePivot.position.set(player.x,player.y - runway * 1.35,player.z);
@@ -1156,7 +1243,9 @@ export function createWorld(canvas, plane) {
     }
     const compact = game.mode === 'flight' ? clamp((1.3 - camera.aspect) / .84,0,1) : 0;
     const airborne = smooth(clamp((player.launch - .75) / 1.8,0,1));
-    aircraft.scale.setScalar(1 - (.10 + .18 * airborne) * compact);
+    aircraft.scale.setScalar(1 + airborne * (.46 - compact * .37));
+    cameraMode(game,target,dt,animation,cut || currentMode !== game.mode);
+    currentMode = game.mode;
     planePivot.visible = !player.dead && game.mode !== 'result';
     const thrust = game.mode === 'title' ? .67 : clamp(.23 + player.speed / 78 + Math.max(0,player.vertical) / 105,.23,1);
     glow.opacity = thrust * (.58 + Math.sin(animation * 46) * .10);
@@ -1200,13 +1289,14 @@ export function createWorld(canvas, plane) {
       const color = player.ammo <= 0 ? 0xb8c6c7 : 0xffe18b;
       aim.mesh.material.color.setHex(color);
       cross.light.color.setHex(color);
-      outline.place(target.x,target.z,target.radius);
-      aim.place(target.x,target.z,target.radius);
+      const weight = camera.position.distanceTo(target) * Math.tan(camera.fov * Math.PI / 360) * 12 / viewportHeight;
+      outline.place(target.x,target.z,target.radius,weight);
+      aim.place(target.x,target.z,target.radius,weight);
       aimPoint.position.set(target.x,target.y,target.z);
       faceCamera(aimPoint,camera,viewportHeight);
       aimProjection.copy(aimPoint.position).project(camera);
       if (Math.abs(aimProjection.x) < .94 && Math.abs(aimProjection.y) < .90 && aimProjection.z < 1) {
-        rimProjection.set(target.x + target.radius,ground(target.x + target.radius,target.z) + 1.29,target.z).project(camera);
+        rimProjection.setFromMatrixColumn(camera.matrixWorld,0).multiplyScalar(target.radius).add(aimPoint.position).project(camera);
         aimInfo = { x: (aimProjection.x + 1) * viewportWidth * .5,
           y: (1 - aimProjection.y) * viewportHeight * .5, water: target.y < 2.1, radius: target.radius,
           radiusPixels: Math.abs(rimProjection.x - aimProjection.x) * viewportWidth * .5 };
@@ -1216,22 +1306,31 @@ export function createWorld(canvas, plane) {
     const keep = new Set();
     for (const bomb of game.bombs) {
       keep.add(bomb.id);
-      let mesh = inFlightBombs.get(bomb.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(bombGeometry,bombMaterial);
-        mesh.scale.set(.8,2,.8);
-        mesh.layers.set(flightLayer);
-        scene.add(mesh);
-        inFlightBombs.set(bomb.id,mesh);
+      let model = inFlightBombs.get(bomb.id);
+      if (!model) {
+        model = makeBomb();
+        inFlightBombs.set(bomb.id,model);
       }
-      const linear = clamp(bomb.age/bomb.fall,0,1);
-      mesh.position.set(THREE.MathUtils.lerp(bomb.startX,bomb.x,linear),
-        THREE.MathUtils.lerp(bomb.startY,bomb.height,linear*linear),
-        THREE.MathUtils.lerp(bomb.startZ,bomb.z,linear));
+      // The release solution is immutable, even while the next sight follows the turn.
+      const { body,trail,lock,cross } = model;
+      const t = clamp(bomb.age / bomb.fall,0,1);
+      const dx = bomb.x - bomb.startX, dz = bomb.z - bomb.startZ;
+      const dy = bomb.height - bomb.startY;
+      body.position.set(bomb.startX + dx*t,bomb.startY + dy*t*t,bomb.startZ + dz*t);
+      body.quaternion.setFromUnitVectors(axisUp,bombDirection.set(dx,2*dy*t,dz).normalize());
+      body.scale.setScalar(clamp(body.position.distanceTo(camera.position) / 98,1,2.1));
+      const elapsed = Math.min(t,.16 / bomb.fall);
+      bombDirection.set(dx*elapsed,dy*elapsed*(2*t - elapsed),dz*elapsed);
+      trail.position.copy(body.position).addScaledVector(bombDirection,-.5);
+      trail.scale.y = bombDirection.length();
+      trail.quaternion.setFromUnitVectors(axisUp,bombDirection.normalize());
+      cross.group.position.set(bomb.x,bomb.height + 1.35,bomb.z);
+      faceCamera(cross.group,camera,viewportHeight,.78);
+      lock.place(bomb.x,bomb.z,bomb.radius,cross.group.scale.x * 4);
     }
-    for (const [id,mesh] of inFlightBombs) {
+    for (const [id,model] of inFlightBombs) {
       if (!keep.has(id)) {
-        scene.remove(mesh);
+        removeBomb(model);
         inFlightBombs.delete(id);
       }
     }
@@ -1251,7 +1350,8 @@ export function createWorld(canvas, plane) {
       effects.clear();
       clearUnits(modelEnemies);
       clearUnits(modelFriends);
-      clearModels(inFlightBombs);
+      for (const model of inFlightBombs.values()) removeBomb(model);
+      inFlightBombs.clear();
       clearModels(inFlightShells);
     },
   };

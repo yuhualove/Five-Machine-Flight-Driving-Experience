@@ -81,6 +81,7 @@ kbd.space { width: 34px; font-family: inherit; }
 .navigation-cue { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 5px 8px; color: #f4ead8; font-size: 12px; font-variant-numeric: tabular-nums; background: #142b36eb; border: 1px solid var(--line); }
 .navigation-cue b { color: #ffcf8c; padding-right: 8px; border-right: 1px solid var(--line); }
 .navigation-cue[data-target="home"] b { color: var(--aqua); }
+.carrier-direction { color: var(--aqua); border-left: 1px solid var(--line); padding-left: 8px; }
 .air-warning { grid-row: 1; min-width: 190px; padding: 6px 8px; color: #fff1e4; background: #572d26f2; border: 1px solid #ffab8a; font-size: 12px; font-variant-numeric: tabular-nums; }
 .air-warning > div:first-child { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .air-warning .bar i { background: #ff9d83; transition: none; }
@@ -120,9 +121,12 @@ kbd.space { width: 34px; font-family: inherit; }
 .gauge .bar i { background: var(--gauge-ink); }
 .gauge[data-level="warning"] { --gauge-ink: #ffd38d; color: var(--gauge-ink); }
 .gauge[data-level="critical"] { --gauge-ink: #ff9b7c; color: var(--gauge-ink); }
-.altitude { position: absolute; left: 50%; bottom: 27px; transform: translateX(-50%); padding: 6px 9px; display: flex; align-items: baseline; gap: 7px; border: 1px solid var(--line); color: #e6eee8; background: #132c36c9; white-space: nowrap; }
-.altitude small { font-size: 10px; }
-.altitude strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.flight-instruments { position: absolute; left: 50%; bottom: 27px; transform: translateX(-50%); display: flex; align-items: baseline; padding: 5px 0; border: 1px solid var(--line); color: #e6eee8; background: #132c36dc; white-space: nowrap; }
+.flight-instruments > div { padding: 2px 9px; }
+.flight-instruments > div + div { border-left: 1px solid var(--line); }
+.flight-instruments small { margin-right: 5px; font-size: 10px; }
+.flight-instruments strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.flight-instruments span { font-size: 9px; color: #d0dedb; }
 .altitude[data-low="true"] strong { color: #ffcf83; }
 .input-hint { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; color: #eef3ec; text-shadow: 0 1px 4px #071621; font-size: 10px; white-space: nowrap; }
 .aim-text { position: absolute; white-space: nowrap; color: #f6eaca; background: #1b2c2ee8; border: 1px solid #e4cc8d7a; padding: 4px 7px; font-size: 11px; pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -156,7 +160,7 @@ kbd.space { width: 34px; font-family: inherit; }
   .map-panel { right: 23px; bottom: 21px; }
   .hud-head { left: 23px; right: 23px; top: 23px; }
   .lower { left: 22px; bottom: 21px; }
-  .altitude { bottom: 21px; }
+  .flight-instruments { bottom: 21px; }
   .input-hint { display: none; }
   .intro-body h1 { font-size: clamp(53px, 8.25vw, 88px); }
   .intro-body { left: clamp(33px,7vw,95px); }
@@ -186,7 +190,11 @@ kbd.space { width: 34px; font-family: inherit; }
   #flight:has(.air-warning:not([hidden])) .toast { top: 204px; }
   .map-panel { right: 16px; bottom: 66px; width: 128px; }
   .map-key { font-size: 8px; }
-  .altitude { right: 16px; left: auto; transform: none; }
+  .flight-instruments { right: 16px; left: auto; transform: none; display: grid; padding: 2px 5px; }
+  .flight-instruments > div { padding: 2px 0; line-height: 1; }
+  .flight-instruments > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .flight-instruments small { font-size: 9px; }
+  .flight-instruments strong { font-size: 13px; }
   .gauges { grid-template-columns: repeat(3,clamp(56px,18.5vw,80px)); }
   .gauge { min-height: 66px; padding-inline: 6px; }
   .gauge strong { font-size: 23px; }

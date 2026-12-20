@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  BOMB_OFFSET, CAPACITY, HOME, LAUNCH_TIME, LIMIT, RESUPPLY_ALTITUDE, SORTIE_FUEL, SUMMIT,
+  CAPACITY, HOME, LAUNCH_TIME, LIMIT, MAP_SCALE, RESUPPLY_ALTITUDE, SORTIE_FUEL, SUMMIT,
   bombTarget, createGame, distance, ground, needsResupply, shoot, start, step,
 } from '../src/sim.js';
 
@@ -26,14 +26,14 @@ function advance(game, seconds, keys = {}, stop = () => false) {
 
 const types = events => events.map(event => event.type);
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.001, `${actual} ≈ ${expected}`);
+const angle = (start, end) => Math.atan2(Math.sin(end - start), Math.cos(end - start));
 
 // Timing is measured from the start click in normal play, using only player inputs.
 const firstSortie = [
-  ['climb', 2.7, 6.2], ['forward', 2.7, 5.7], ['right', 5.3, 8.9], ['fire', 5.8, 11.4],
-  ['dive', 9.1, 11.8], ['backward', 9.1, 13.4], ['left', 9.1, 12.8],
+  ['fire', 7.25, 9.4], ['left', 9.4, 12.7],
 ];
 const secondSortie = [
-  ['climb', 13.5, 15.8], ['forward', 13.5, 19], ['right', 14.8, 18.5], ['fire', 17, 22],
+  ['left', 19, 21.85], ['climb', 19, 21.5], ['fire', 24.2, 28.6],
 ];
 
 function schedule(ranges) {
@@ -42,7 +42,7 @@ function schedule(ranges) {
     .map(([key]) => [key, true]));
 }
 
-test('标题暂停，点击开始后自动向正北离舰并悬停', () => {
+test('标题暂停，点击开始后自动离舰并持续飞近前线', () => {
   const game = createGame();
   const { x, y, z } = game.player;
   advance(game, 1, { fire: true });
@@ -51,59 +51,71 @@ test('标题暂停，点击开始后自动向正北离舰并悬停', () => {
 
   start(game);
   assert.ok(types(advance(game, 1)).includes('launch'));
-  near(game.player.y, y);
+  assert.ok(game.player.y < y + 1);
   assert.ok(game.player.z < z);
   assert.equal(shoot(game), false);
 
   advance(game, 5);
   assert.equal(game.mode, 'flight');
-  assert.equal(game.player.x, x);
-  assert.equal(game.player.yaw, 0);
-  assert.equal(game.player.speed, 0);
+  assert.ok(game.player.x > x);
+  assert.ok(game.player.speed > 80);
   assert.ok(game.player.launch > LAUNCH_TIME);
   assert.ok(game.player.y > y + 20);
   const { y: settledY, z: settledZ } = game.player;
-  advance(game, 2);
+  advance(game, 1.5);
   near(game.player.y, settledY);
-  near(game.player.z, settledZ);
+  assert.ok(game.player.z < settledZ - 110);
+  advance(game, 0.3);
+  const aim = bombTarget(game.player);
+  assert.ok(game.enemies.some(enemy => enemy.alive && distance(aim.x, aim.z, enemy.x, enemy.z) < aim.radius));
 });
 
-test('WASD 前后左右平移，方向键升降，斜向限速且松手缓停', () => {
+test('W/S 改变前飞速度，A/D 压翼转向，松手恢复巡航和水平翼面', () => {
   const games = Array.from({ length: 7 }, () => fly());
   for (const game of games) advance(game, 5);
-  const [forward, backward, left, right, diagonal, up, down] = games;
-  const initial = { ...forward.player };
-  advance(forward, 1, { forward: true });
-  advance(backward, 1, { backward: true });
+  const [cruise, faster, slower, left, right, up, down] = games;
+  const initial = { ...cruise.player };
+  advance(cruise, 1);
+  advance(faster, 1, { forward: true });
+  advance(slower, 1, { backward: true });
   advance(left, 1, { left: true });
   advance(right, 1, { right: true });
-  advance(diagonal, 1, { right: true, forward: true });
   advance(up, 1, { climb: true });
   advance(down, 1, { dive: true });
 
-  assert.ok(forward.player.z < initial.z && backward.player.z > initial.z);
-  assert.ok(left.player.x < initial.x && right.player.x > initial.x);
+  assert.ok(faster.player.z < cruise.player.z && cruise.player.z < slower.player.z && slower.player.z < initial.z);
+  assert.ok(faster.player.speed > cruise.player.speed && cruise.player.speed > slower.player.speed && slower.player.speed > 50);
+  assert.ok(left.player.x < cruise.player.x && right.player.x > cruise.player.x);
+  assert.ok(angle(initial.yaw, left.player.yaw) < -0.6 && angle(initial.yaw, right.player.yaw) > 0.6);
   assert.ok(left.player.bank > 0 && right.player.bank < 0);
   assert.ok(up.player.y > initial.y && down.player.y < initial.y);
-  for (const { player } of games) assert.equal(player.yaw, 0);
-  near(diagonal.player.speed, right.player.speed);
-  const startX = right.player.x;
+  const releasedHeading = right.player.yaw;
   advance(right, 2);
-  assert.ok(right.player.x > startX && right.player.x < startX + 15);
-  assert.equal(right.player.speed, 0);
+  advance(faster, 2, {}, ({ player }) => Math.abs(player.speed - cruise.player.speed) < 0.03);
+  assert.ok(Math.abs(right.player.bank) < 0.002);
+  assert.ok(angle(releasedHeading, right.player.yaw) < 0.3);
+  assert.ok(Math.abs(faster.player.speed - cruise.player.speed) < 0.1);
 });
 
-test('战区边界限位，机头保持正北，反向键可立即返回', () => {
+test('战区边界平滑回转，入界后恢复手动航向', () => {
   const game = fly();
   advance(game, 5);
-  advance(game, 20, { backward: true }, ({ player }) => player.edgeLimited);
+  advance(game, 20, { forward: true }, ({ player }) => player.edgeLimited);
   const { player } = game;
   assert.equal(player.edgeLimited, true);
-  near(Math.hypot(player.x, player.z), LIMIT);
-  advance(game, 0.7, { forward: true });
+  assert.ok(Math.hypot(player.x, player.z) < LIMIT);
+  const entryYaw = player.yaw;
+  let farthest = 0;
+  advance(game, 9, { forward: true }, () => {
+    farthest = Math.max(farthest, Math.hypot(player.x, player.z));
+    return !player.edgeLimited;
+  });
   assert.equal(player.edgeLimited, false);
-  assert.equal(player.yaw, 0);
-  assert.ok(Math.hypot(player.x, player.z) < LIMIT - 20);
+  assert.ok(farthest < LIMIT);
+  assert.ok(Math.abs(angle(entryYaw, player.yaw)) > 1.5);
+  const inboundYaw = player.yaw;
+  advance(game, 0.7, { left: true });
+  assert.ok(angle(inboundYaw, player.yaw) < -0.2);
 });
 
 test('投放冻结按键时的圈心和半径，圈外单位安全，飞机移动也不偏移', () => {
@@ -111,29 +123,32 @@ test('投放冻结按键时的圈心和半径，圈外单位安全，飞机移�
   advance(game, 5);
   const { player } = game;
   const low = bombTarget({ ...player, y: 16 });
-  const high = bombTarget({ ...player, y: 160, speed: 68 });
-  assert.equal(low.x, high.x);
-  assert.equal(low.z, high.z);
+  const high = bombTarget({ ...player, y: 160 });
+  assert.ok(distance(low.x, low.z, player.x, player.z) < distance(high.x, high.z, player.x, player.z));
   assert.ok(high.radius - low.radius > 16);
+  const faster = bombTarget({ ...player, y: 160, speed: player.speed + 22 });
+  assert.ok(distance(faster.x, faster.z, player.x, player.z) > distance(high.x, high.z, player.x, player.z));
 
   advance(game, 0.5, { right: true });
   const aim = bombTarget(player);
-  near(aim.z, player.z - BOMB_OFFSET);
+  const { x, y, z } = player;
+  assert.ok(aim.x > x && aim.z < z);
   const [inner, outer] = game.enemies;
   game.enemies = [inner, outer];
+  for (const ally of game.allies) ally.fireAt = Infinity;
   for (const [enemy, offset] of [[inner, -0.1], [outer, 0.1]]) {
     Object.assign(enemy, { x: aim.x + aim.radius + offset, z: aim.z, alive: true, fireAt: Infinity });
   }
   const events = advance(game, frame, { right: true, fire: true });
   const { bomb } = events.find(event => event.type === 'release');
-  assert.deepEqual([bomb.x, bomb.z, bomb.startX, bomb.startZ, bomb.radius],
-    [aim.x, aim.z, aim.x, aim.z, aim.radius]);
-  assert.notEqual(player.x, aim.x);
+  assert.deepEqual([bomb.x, bomb.z, bomb.startX, bomb.startY, bomb.startZ, bomb.radius],
+    [aim.x, aim.z, x, y - 2, z, aim.radius]);
+  assert.notEqual(player.x, x);
   assert.equal(shoot(game), false);
   assert.equal(player.ammo, CAPACITY - 1);
 
   player.fuel = frame / 2;
-  const aftermath = advance(game, 1);
+  const aftermath = advance(game, 2);
   const impact = aftermath.find(event => event.type === 'impact');
   assert.deepEqual(types(aftermath).filter(type => type === 'death' || type === 'impact'), ['death', 'impact']);
   assert.deepEqual([impact.x, impact.z, impact.radius, impact.removed], [aim.x, aim.z, aim.radius, 1]);
@@ -166,11 +181,11 @@ test('符合离舰、低空和资源缺口条件才补给，同圈停留不能�
   assert.ok(types(events).includes('resupply'));
   assert.deepEqual([game.sorties, player.ammo, player.fuel, player.life], [2, CAPACITY, SORTIE_FUEL, 100]);
   player.ammo = 8;
-  assert.ok(!types(advance(game, 5)).includes('resupply'));
+  assert.ok(!types(advance(game, 0.6)).includes('resupply'));
   assert.equal(game.sorties, 2);
 });
 
-test('防空要先锁定再发射，保持原位受伤，发射后平移可躲避', () => {
+test('防空先锁定再发射，直飞会中弹，压翼可躲避，只在弹体到达时按距离判伤', () => {
   for (const dodge of [false, true]) {
     const game = fly();
     const tank = game.enemies.find(enemy => enemy.antiAir);
@@ -194,8 +209,10 @@ test('防空要先锁定再发射，保持原位受伤，发射后平移可躲�
     assert.deepEqual([shell.toX, shell.toY, shell.toZ], [warning.x, warning.y, warning.z]);
     assert.equal(player.life, 100);
 
-    const impact = advance(game, 2, dodge ? { right: true } : {},
-      (_, collected) => collected.some(event => event.type === 'airImpact')).find(event => event.type === 'airImpact');
+    const tickBeforeImpact = Math.ceil((shell.flight - shell.age) / frame) - 1;
+    advance(game, tickBeforeImpact * frame, dodge ? { right: true } : {});
+    assert.equal(player.life, 100);
+    const impact = advance(game, 2 * frame).find(event => event.type === 'airImpact');
     assert.equal(impact.hit, !dodge);
     assert.equal(player.life, dodge ? 100 : 84);
     assert.equal(game.shells.length, 0);
@@ -205,7 +222,7 @@ test('防空要先锁定再发射，保持原位受伤，发射后平移可躲�
 test('真实按键两次出击可取胜，飞机坠毁后友军仍可攻顶', () => {
   for (const sacrifice of [false, true]) {
     const game = fly();
-    const first = advance(game, 13.5, schedule(firstSortie));
+    const first = advance(game, 19, schedule(firstSortie));
     const firstHits = game.removed;
     assert.ok(firstHits > 0);
     assert.equal(types(first).filter(type => type === 'resupply').length, 1);
@@ -213,12 +230,12 @@ test('真实按键两次出击可取胜，飞机坠毁后友军仍可攻顶', ()
     assert.equal(game.player.ammo, CAPACITY);
     assert.ok(distance(game.player.x, game.player.z, HOME.x, HOME.z) < HOME.radius);
 
-    const second = advance(game, 28, schedule(sacrifice ? [...secondSortie, ['dive', 22, 30]] : secondSortie));
+    const second = advance(game, 32, schedule(sacrifice ? [...secondSortie, ['dive', 28.85, 36]] : secondSortie));
     assert.equal(game.mode, 'result');
     assert.deepEqual([game.result.victory, game.result.alive, game.result.sorties], [true, !sacrifice, 2]);
     assert.ok(game.result.removed > firstHits);
     assert.ok(game.front >= 1);
-    assert.ok(game.allies.some(ally => ally.alive && distance(ally.x, ally.z, SUMMIT.x, SUMMIT.z) < 24));
+    assert.ok(game.allies.some(ally => ally.alive && distance(ally.x, ally.z, SUMMIT.x, SUMMIT.z) < 24 * MAP_SCALE));
     if (sacrifice) {
       assert.ok(types(second).indexOf('death') < types(second).indexOf('result'));
       assert.ok(types(second).includes('death'));
@@ -251,7 +268,7 @@ test('地面双方实际交火减员，无空中支援最终显示倒计时并�
 
 test('过半战线与受红军控制的山顶都不会被当成夺旗', () => {
   const game = fly();
-  assert.ok(game.enemies.some(enemy => distance(enemy.x, enemy.z, SUMMIT.x, SUMMIT.z) < 20));
+  assert.ok(game.enemies.some(enemy => distance(enemy.x, enemy.z, SUMMIT.x, SUMMIT.z) < 20 * MAP_SCALE));
   game.front = 1.014;
   advance(game, frame);
   assert.equal(game.mode, 'flight');

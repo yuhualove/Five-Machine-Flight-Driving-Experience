@@ -3,7 +3,8 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createPilot } from './pilot-input.js';
+import { bombTarget } from '../src/sim.js';
+import { createPilot, FIRST_DROP_AT, PILOT_KEYS, PILOT_TICK } from './pilot-input.js';
 
 const project = fileURLToPath(new URL('../',import.meta.url));
 const out = resolve(project,'artifacts');
@@ -36,14 +37,8 @@ async function hold(key,seconds,render) {
   await page.keyboard.up(key);
 }
 
-function keysFor(player) {
-  const common = { left:'KeyA',right:'KeyD',fire:'Space' };
-  return 'vx' in player ? { ...common,climb:'ArrowUp',dive:'ArrowDown',forward:'KeyW',backward:'KeyS' }
-    : { ...common,climb:'KeyW',dive:'KeyS' };
-}
-
-async function applyKeys(controls,input,pressed) {
-  for (const [name,key] of Object.entries(controls)) {
+async function applyKeys(input,pressed) {
+  for (const [name,key] of Object.entries(PILOT_KEYS)) {
     if (input[name] && !pressed.has(key)) {
       await page.keyboard.down(key);
       pressed.add(key);
@@ -55,70 +50,53 @@ async function applyKeys(controls,input,pressed) {
 }
 
 async function completeCampaign({ sacrifice = false } = {}) {
-  const plan = createPilot(sacrifice ? { sacrificeAt:101,sacrificeFront:.72 } : {});
+  const plan = createPilot({ sacrifice });
   const pressed = new Set();
   let game = await read();
-  const controls = keysFor(game.player);
-  // Each decision reads the current state and sends only the same key events as a player.
-  for (let tick = 0; tick < 1420 && !game.result; tick++) {
-    await applyKeys(controls,plan(game),pressed);
-    game = await page.evaluate(() => {
-      j8Verify.advance(8/60,false);
+  for (let tick = 0; tick < 90 / PILOT_TICK && !game.result; tick++) {
+    await applyKeys(plan(game),pressed);
+    game = await page.evaluate(seconds => {
+      j8Verify.advance(seconds,false);
       return j8Verify.read();
-    });
+    }, PILOT_TICK);
   }
   for (const key of pressed) await page.keyboard.up(key);
   assert.ok(game.result?.victory,JSON.stringify(game.result));
   const expectedSurvival = !sacrifice;
   assert.equal(game.result.alive,expectedSurvival);
-  assert.ok(game.result.sorties >= 2 && game.result.sorties <= 3);
+  assert.equal(game.result.sorties,2);
   assert.match(await page.locator('#result-copy').innerText(),expectedSurvival ? /保持飞行/ : /已坠毁/);
   console.log(`Chrome / ${expectedSurvival ? 'survival' : 'after a crash'}: ${game.result.time.toFixed(1)} s, ${game.result.sorties} sorties, ${game.result.removed} cleared`);
 }
 
-async function aimForFirstShot() {
-  let game = await read();
-  const controls = keysFor(game.player);
-  const pressed = new Set();
-  const plan = createPilot();
-  let hot = false;
-  for (let tick = 0; tick < 95; tick++) {
-    const input = plan(game);
-    if (input.fire) {
-      hot = true;
-      break;
-    }
-    await applyKeys(controls,input,pressed);
-    await advance(8/60);
-    game = await read();
-  }
-  for (const key of pressed) await page.keyboard.up(key);
-  assert.ok(hot,'the first approach should find a valid drop');
-}
-
 try {
   await page.goto(url + '?verify=1');
+  await page.locator('#boot').waitFor({ state:'hidden',timeout:15000 });
   await page.locator('#start').waitFor();
   assert.match(await page.locator('h1').innerText(),/最后的\s*空中支援/);
   assert.equal(await page.locator('#scene').evaluate(canvas => !!canvas.getContext('webgl2')),true);
   await page.locator('#intro-audio').click();
   assert.equal(await page.locator('#intro-audio').innerText(),'音效关');
   await page.locator('#start').click();
-  const translation = 'vx' in (await read()).player;
-  const controls = keysFor((await read()).player);
-  if (translation) await aimForFirstShot();
-  else await advance(6);
-  assert.equal((await read()).mode,'flight');
+  await advance(FIRST_DROP_AT);
+  const approach = await read();
+  assert.equal(approach.mode,'flight');
   assert.equal(await page.locator('#aim-text').isVisible(),true);
   if (process.env.J8_CAPTURE === '1') await capture('02_飞行.png');
-  await hold('Space',.18,true);
-  assert.equal((await read()).player.ammo,11);
-  await advance(translation ? .49 : .90,true);
+  await hold(PILOT_KEYS.fire,0.1,true);
+  const launched = await read();
+  assert.equal(launched.player.ammo,11);
+  const { x, z, radius, fall } = bombTarget(approach.player);
+  const [bomb] = launched.bombs;
+  assert.deepEqual([bomb.x,bomb.z,bomb.radius],[x,z,radius]);
+  assert.deepEqual([bomb.startX,bomb.startY,bomb.startZ],
+    [approach.player.x,approach.player.y-2,approach.player.z]);
+  await advance(fall,true);
   assert.ok((await read()).removed > 0);
   await page.locator('#toast.on').waitFor();
   assert.match(await page.locator('#toast').innerText(),/命中/);
   if (process.env.J8_CAPTURE === '1') await capture('03_投放.png');
-  await hold(controls.dive,translation ? 5.2 : 2.8,true);
+  await hold(PILOT_KEYS.dive,3,true);
   assert.equal((await read()).mode,'observe');
   assert.match(await page.locator('#death-title').innerText(),/坠毁/);
   assert.equal(await page.locator('body').evaluate(body => body.classList.contains('observer')),true);
@@ -140,7 +118,7 @@ try {
 
   await page.locator('#start').click();
   await advance(3);
-  await hold(controls.dive,3);
+  await hold(PILOT_KEYS.dive,3);
   assert.equal((await read()).mode,'observe');
   await page.locator('#watch-speed').click();
   await advance(54);
@@ -153,13 +131,21 @@ try {
   await page.locator('#start').click();
   await advance(3.9);
   const beginning = await read();
-  await hold(controls.right,.54);
+  await hold(PILOT_KEYS.right,0.8);
   const banked = await read();
-  if (translation) assert.ok(banked.player.x > beginning.player.x + 12);
-  else assert.ok(banked.player.yaw > beginning.player.yaw + .4);
+  assert.ok(banked.player.yaw > beginning.player.yaw + 0.5);
   assert.ok(banked.player.bank < -.3);
-  await hold(controls.climb,1.1);
+  await advance(1);
+  const leveled = await read();
+  assert.ok(Math.abs(leveled.player.bank) < 0.01);
+  assert.ok(leveled.player.yaw > banked.player.yaw && leveled.player.yaw < banked.player.yaw + 0.3);
+  await hold(PILOT_KEYS.climb,1.1);
   assert.ok((await read()).player.y > banked.player.y + 13);
+  await hold(PILOT_KEYS.backward,0.8);
+  const slower = (await read()).player.speed;
+  await hold(PILOT_KEYS.forward,0.8);
+  assert.ok(slower > 0 && slower < beginning.player.speed);
+  assert.ok((await read()).player.speed > beginning.player.speed);
   await page.keyboard.press('Escape');
   await page.locator('#restart').click();
   assert.ok((await read()).time < .01);
