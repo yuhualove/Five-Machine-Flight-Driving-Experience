@@ -1,21 +1,26 @@
-export const HOME = { x: -144, z: 294, radius: 83 };
-export const LIMIT = 710;
-export const START = { x: -151, z: 63 };
-export const SUMMIT = { x: 119, z: -102 };
+export const MAP_SCALE = 1.7;
+export const HOME = { x: -144 * MAP_SCALE, z: 294 * MAP_SCALE, radius: 83 * MAP_SCALE };
+export const LIMIT = 710 * MAP_SCALE;
+export const START = { x: -151 * MAP_SCALE, z: 63 * MAP_SCALE };
+export const SUMMIT = { x: 119 * MAP_SCALE, z: -102 * MAP_SCALE };
 export const CAPACITY = 12;
 export const SORTIE_FUEL = 64;
 export const RESUPPLY_ALTITUDE = 105;
-export const BOMB_OFFSET = 44;
 export const LAUNCH_TIME = 2.7;
 
-const DEPARTURE_RADIUS = HOME.radius + 62;
+const DEPARTURE_RADIUS = HOME.radius + 62 * MAP_SCALE;
 const OPENING_FRONT = 0.225;
 const ADVANCE_DEADLINE = 45;
 const RETREAT_WARNING = 12;
 const WIN_FRONT = 1.014;
-const SUMMIT_RADIUS = 24;
-const FLIGHT_SPEED = 68;
+const SUMMIT_RADIUS = 24 * MAP_SCALE;
+const CRUISE_SPEED = 94;
+const MINIMUM_SPEED = 61;
+const MAXIMUM_SPEED = 127;
+const BANK_LIMIT = 0.67;
+const TAU = 2 * Math.PI;
 const AIR_CHARGE_TIME = 1.5;
+const AIR_FLIGHT_TIME = 0.9;
 const AIR_HIT_RADIUS = 13;
 
 const DEFENDERS = [
@@ -55,7 +60,9 @@ function coast(x, z, centerX, centerZ, width, depth) {
 const hill = (x, z, cx, cz, sx, sz, top) =>
   top * Math.exp(-(((x - cx) / sx) ** 2 + ((z - cz) / sz) ** 2));
 
-export function terrainHeight(x, z) {
+export function terrainHeight(worldX, worldZ) {
+  const x = worldX / MAP_SCALE;
+  const z = worldZ / MAP_SCALE;
   const main = coast(x, z, 7, -20, 241, 177);
   const skirt = clamp(main / 14, 0, 1);
   const hills = hill(x, z, -86, -83, 68, 57, 34) + hill(x, z, 115, -102, 79, 53, 49) +
@@ -76,8 +83,8 @@ export function ground(x, z) {
 export function route(progress, offset = 0) {
   const sine = Math.sin(progress * Math.PI);
   return {
-    x: mix(START.x, SUMMIT.x, progress) + 0.58 * offset,
-    z: mix(START.z, SUMMIT.z, progress) + sine * 23 + 0.81 * offset,
+    x: mix(START.x, SUMMIT.x, progress) + 0.58 * offset * MAP_SCALE,
+    z: mix(START.z, SUMMIT.z, progress) + (sine * 23 + 0.81 * offset) * MAP_SCALE,
   };
 }
 
@@ -85,7 +92,7 @@ export function createGame(seed = 771) {
   const game = {
     mode: 'title', time: 0, random: seeded(seed), front: OPENING_FRONT,
     player: {
-      x: HOME.x, z: 357, y: 8.2, yaw: 0, bank: 0, pitch: 0, speed: 0,
+      x: HOME.x, z: 357 * MAP_SCALE, y: 8.2, yaw: 0, bank: 0, pitch: 0, speed: 0,
       vx: 0, vz: 0, vertical: 0, life: 100, fuel: SORTIE_FUEL, ammo: CAPACITY,
       dead: false, departed: false, edgeLimited: false, homeNudge: 0, launch: 0, cooldown: 0,
     },
@@ -126,9 +133,22 @@ export function start(game) {
 }
 
 export function bombTarget(player) {
-  const altitude = player.y - ground(player.x, player.z);
-  return { x: player.x, z: player.z - BOMB_OFFSET, fall: 0.55,
-    radius: mix(10, 29, clamp((altitude - 12) / 106, 0, 1)) };
+  const directionX = Math.sin(player.yaw);
+  const directionZ = -Math.cos(player.yaw);
+  const travelPerSecond = player.speed * 0.72;
+  let fall = 0.78;
+  let x = player.x;
+  let z = player.z;
+  for (let estimate = 0; estimate < 4; estimate++) {
+    x = player.x + directionX * travelPerSecond * fall;
+    z = player.z + directionZ * travelPerSecond * fall;
+    const clearance = player.y - ground(x, z);
+    fall = clamp(Math.sqrt(Math.max(13, clearance) / 72), 0.43, 1.52);
+  }
+  x = player.x + directionX * travelPerSecond * fall;
+  z = player.z + directionZ * travelPerSecond * fall;
+  const clearance = player.y - ground(x, z);
+  return { x, z, fall, radius: mix(16, 49, clamp((clearance - 12) / 106, 0, 1)) };
 }
 
 export function shoot(game) {
@@ -138,8 +158,8 @@ export function shoot(game) {
   const { x, z, fall, radius } = bombTarget(player);
   const height = ground(x, z);
   const bomb = {
-    id: ++game.shotsFired, x, z, height, startX: x, startZ: z,
-    startY: Math.max(height + 4, player.y - 2), fall, age: 0, radius,
+    id: ++game.shotsFired, x, z, height, startX: player.x, startZ: player.z,
+    startY: player.y - 2, fall, age: 0, radius,
   };
   game.bombs.push(bomb);
   game.events.push({ type: 'release', bomb });
@@ -199,33 +219,33 @@ function fly(game, input, dt) {
   player.cooldown = Math.max(0, player.cooldown - dt);
   if (input.fire) shoot(game);
   player.homeNudge = Math.max(0, player.homeNudge - dt);
-  const lateral = Number(Boolean(input.right)) - Number(Boolean(input.left));
-  const lengthwise = Number(Boolean(input.backward ?? input.back)) - Number(Boolean(input.forward));
+  const steer = Number(Boolean(input.right)) - Number(Boolean(input.left));
+  const throttle = Number(Boolean(input.forward)) - Number(Boolean(input.backward ?? input.back));
   const lift = Number(Boolean(input.climb)) - Number(Boolean(input.dive));
   const launching = player.launch < LAUNCH_TIME;
-  const gain = 1 - Math.exp(-6.5 * dt);
-  const movement = FLIGHT_SPEED / Math.max(1, Math.hypot(lateral, lengthwise));
-  player.vx = easeVelocity(player.vx, launching ? 0 : lateral * movement, gain);
-  player.vz = easeVelocity(player.vz, launching ? -41 : lengthwise * movement, gain);
+  const speedGain = 1 - Math.exp(-3.8 * dt);
+  const attitudeGain = 1 - Math.exp(-5.1 * dt);
+  const speed = throttle < 0 ? MINIMUM_SPEED : throttle > 0 ? MAXIMUM_SPEED : CRUISE_SPEED;
+  player.speed = mix(player.speed, launching ? 70 : speed, speedGain);
+
+  const boundary = Math.hypot(player.x, player.z);
+  if (boundary > LIMIT - 220) player.edgeLimited = true;
+  if (boundary < LIMIT - 320) player.edgeLimited = false;
+  const homeward = course(player.x, player.z, 0, 0);
+  const difference = Math.atan2(Math.sin(homeward - player.yaw), Math.cos(homeward - player.yaw));
+  const departureTurn = player.launch > 1.75 && player.launch < 3.65 ? 0.17 : 0;
+  const turn = player.edgeLimited ? clamp(difference * 1.7, -1, 1) : launching ? departureTurn : steer || departureTurn;
+  player.bank = mix(player.bank, -turn * BANK_LIMIT, attitudeGain);
+  const turnRate = mix(1.23, 0.83, clamp((player.speed - MINIMUM_SPEED) / (MAXIMUM_SPEED - MINIMUM_SPEED), 0, 1));
+  player.yaw = (player.yaw - player.bank / BANK_LIMIT * turnRate * dt + TAU) % TAU;
+  player.vx = Math.sin(player.yaw) * player.speed;
+  player.vz = -Math.cos(player.yaw) * player.speed;
   player.x += player.vx * dt;
   player.z += player.vz * dt;
-  const boundary = Math.hypot(player.x, player.z);
-  player.edgeLimited = boundary > LIMIT;
-  if (player.edgeLimited) {
-    const ux = player.x / boundary;
-    const uz = player.z / boundary;
-    const outwardSpeed = Math.max(0, player.vx * ux + player.vz * uz);
-    player.x = ux * LIMIT;
-    player.z = uz * LIMIT;
-    player.vx -= ux * outwardSpeed;
-    player.vz -= uz * outwardSpeed;
-  }
-  player.speed = Math.hypot(player.vx, player.vz);
-  const launchClimb = player.launch > 1.05 ? 23 : 0;
+  const launchClimb = player.launch > 1.0 ? 30 : 0;
   const vertical = launching ? launchClimb : lift * (lift > 0 ? 34 : 28);
-  player.vertical = easeVelocity(player.vertical, vertical, gain);
-  player.bank = mix(player.bank, -player.vx / FLIGHT_SPEED * 0.44, gain);
-  player.pitch = mix(player.pitch, player.vertical / 92 + player.vz / FLIGHT_SPEED * 0.12, gain);
+  player.vertical = mix(player.vertical, vertical, attitudeGain);
+  player.pitch = mix(player.pitch, player.vertical / 92, attitudeGain);
   player.y = clamp(player.y + player.vertical * dt, 2.5, 172);
   const targetAltitude = player.y - ground(player.x, player.z);
   const homeDist = distance(player.x, player.z, HOME.x, HOME.z);
@@ -247,11 +267,6 @@ function fly(game, input, dt) {
   if (player.fuel === 0 || player.life <= 0) {
     die(game, player.fuel === 0 ? '燃油耗尽' : '机体受损坠毁');
   }
-}
-
-function easeVelocity(velocity, target, gain) {
-  const next = mix(velocity, target, gain);
-  return target === 0 && Math.abs(next) < 0.075 ? 0 : next;
 }
 
 function updateAllies(game, dt) {
@@ -277,7 +292,7 @@ function aimAtPlayer(game, enemy, dt) {
     enemy.airCharge = Math.max(0, enemy.airCharge - dt);
     if (enemy.airCharge > 0) return true;
     const { x: toX, y: toY, z: toZ } = enemy.lock;
-    const flight = clamp(Math.hypot(toX - enemy.x, toY - fromY, toZ - enemy.z) / 145, 0.65, 1.35);
+    const flight = AIR_FLIGHT_TIME;
     const shell = {
       id: ++game.nextShellId, x: enemy.x, y: fromY, z: enemy.z,
       fromX: enemy.x, fromY, fromZ: enemy.z, toX, toY, toZ, age: 0, flight, side: 'enemy',
@@ -289,9 +304,11 @@ function aimAtPlayer(game, enemy, dt) {
     return true;
   }
   if (player.dead || player.launch < LAUNCH_TIME || game.time < enemy.airAt ||
-      player.y - fromY > 115 || distance(enemy.x, enemy.z, player.x, player.z) > 107) return false;
+      player.y - fromY > 115 || distance(enemy.x, enemy.z, player.x, player.z) > 107 * MAP_SCALE) return false;
   enemy.airCharge = AIR_CHARGE_TIME;
-  enemy.lock = { x: player.x, y: player.y, z: player.z };
+  // Freeze one intercept point at warning time. Any later manoeuvre can evade it.
+  const lead = AIR_CHARGE_TIME + AIR_FLIGHT_TIME;
+  enemy.lock = { x: player.x + player.vx * lead, y: player.y, z: player.z + player.vz * lead };
   game.events.push({ type: 'airWarning', source: enemy.id, ...enemy.lock, seconds: AIR_CHARGE_TIME });
   return true;
 }
@@ -322,7 +339,7 @@ function groundFire(game, shooter, opponents, side) {
   const tank = shooter.kind === 'tank';
   const enemySide = side === 'enemy';
   let target;
-  let range = tank ? 114 : 88;
+  let range = (tank ? 114 : 88) * MAP_SCALE;
   for (const opponent of opponents) {
     if (!opponent.alive) continue;
     const gap = distance(shooter.x, shooter.z, opponent.x, opponent.z);
@@ -333,7 +350,7 @@ function groundFire(game, shooter, opponents, side) {
   }
   if (!target) return;
   shooter.fireAt = game.time + (tank ? 2.8 : 2.6) + game.random() * 1.8;
-  const hitChance = clamp(0.82 - range * 0.005, 0.28, 0.84);
+  const hitChance = clamp(0.82 - range / MAP_SCALE * 0.005, 0.28, 0.84);
   const landed = game.random() < hitChance;
   const y = ground(shooter.x, shooter.z) + (tank ? 3.4 : 2);
   game.events.push({

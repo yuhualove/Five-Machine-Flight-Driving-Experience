@@ -1,11 +1,11 @@
-import { HOME, SUMMIT, CAPACITY, SORTIE_FUEL, LAUNCH_TIME, RESUPPLY_ALTITUDE,
-  terrainHeight, ground, distance, clamp, bombTarget, needsResupply } from './sim.js';
+import { HOME, SUMMIT, MAP_SCALE, CAPACITY, SORTIE_FUEL, LAUNCH_TIME, RESUPPLY_ALTITUDE,
+  terrainHeight, ground, distance, clamp, course, bombTarget, needsResupply } from './sim.js';
 
 const byId = (id) => document.getElementById(id);
 const percent = (i,value) => { i.style.width = `${clamp(value,0,100)}%`; };
 const txt = (i,value) => { if (i.textContent !== String(value)) i.textContent = value; };
 const number = (i,count=2) => String(Math.round(i)).padStart(count,'0');
-const movementArrows = [['↖','↑','↗'],['←','','→'],['↙','↓','↘']];
+const degrees = angle => angle * 180 / Math.PI;
 
 function tacticalMap() {
   const map = byId('map');
@@ -14,7 +14,7 @@ function tacticalMap() {
   base.width = map.width;
   base.height = map.height;
   const b = base.getContext('2d');
-  const rect = { x: -384, z: -242, width: 760, height: 626 };
+  const rect = { x: -384 * MAP_SCALE, z: -242 * MAP_SCALE, width: 760 * MAP_SCALE, height: 626 * MAP_SCALE };
   const px = (x) => (x - rect.x) * map.width / rect.width;
   const pz = (z) => (z - rect.z) * map.height / rect.height;
   const fill = (color,x,y,width,height) => { ctx.fillStyle = color; ctx.fillRect(x,y,width,height); };
@@ -43,7 +43,7 @@ function tacticalMap() {
     ctx.drawImage(base,0,0);
     const x = clamp(px(game.player.x),12,map.width-12);
     const y = clamp(pz(game.player.z),12,map.height-12);
-    if (waypoint.type === 'home') {
+    if (game.player.departed && needsResupply(game.player)) {
       ctx.beginPath();
       ctx.ellipse(px(HOME.x),pz(HOME.z),HOME.radius*map.width/rect.width,HOME.radius*map.height/rect.height,0,0,2*Math.PI);
       ctx.strokeStyle = '#87e9e4ab';
@@ -118,14 +118,14 @@ function activeThreat(enemies, front, target, previous) {
   return threat;
 }
 
-function movementCue(dx, dz, touch) {
-  const x = Math.abs(dx) < Math.max(6,Math.abs(dz)*.5) ? 0 : Math.sign(dx);
-  const z = Math.abs(dz) < Math.max(6,Math.abs(dx)*.5) ? 0 : Math.sign(dz);
-  const arrow = movementArrows[z+1][x+1];
-  if (!arrow) return '已到达';
-  if (touch) return arrow;
-  const keys = [['W','','S'][z+1],['A','','D'][x+1]].filter(Boolean).join('+');
-  return `${keys} ${arrow}`;
+function turnCue(player, waypoint, touch) {
+  const angle = course(player.x,player.z,waypoint.x,waypoint.z) - player.yaw;
+  const relative = Math.round(degrees(Math.atan2(Math.sin(angle),Math.cos(angle))));
+  if (Math.abs(relative) <= 8) return '↑ 正前';
+  const left = relative < 0;
+  const direction = left ? '← 左' : '右 →';
+  const key = left ? 'A' : 'D';
+  return `${touch ? '' : `${key} `}${direction} ${Math.abs(relative)}°`;
 }
 
 export function createUI() {
@@ -140,6 +140,7 @@ export function createUI() {
   const damage = byId('damage');
   const toast = byId('toast');
   const navCue = byId('navigation-cue'), routeInput = byId('route-input'), waypointLabel = byId('waypoint');
+  const carrierDirection = byId('carrier-direction'), speed = byId('speed'), heading = byId('heading');
   const airWarning = byId('air-warning'), airTime = byId('air-time'), airProgress = byId('air-progress');
   const airTitle = airWarning.querySelector('b');
   const battlePower = byId('battle-power'), alliedPower = byId('allied-power'), enemyPower = byId('enemy-power');
@@ -191,7 +192,8 @@ export function createUI() {
             : data.alive ? '歼-8E 保持飞行，友军未能压过防线。' : '歼-8E 已坠毁，友军撤离了阵地。');
         txt(byId('stat-sorties'),`${data.sorties} 次`);
         txt(byId('stat-removed'),`${data.removed} 处`);
-        txt(byId('stat-time'),`${Math.floor(data.time/60)}:${number(data.time % 60)}`);
+        const seconds = Math.round(data.time);
+        txt(byId('stat-time'),`${Math.floor(seconds/60)}:${number(seconds % 60)}`);
         resultDialog.focus({ preventScroll: true });
       }
       if (game.mode === 'title' && lastMode) byId('start').focus({ preventScroll: true });
@@ -229,7 +231,7 @@ export function createUI() {
     }
     airWarning.hidden = !Number.isFinite(remaining);
     if (airWarning.hidden) return;
-    txt(airTitle,incoming ? '敌弹来袭 · 移动闪避' : '对空火力锁定 · 移动闪避');
+    txt(airTitle,incoming ? '敌弹来袭 · 改变航向或高度' : '对空火力锁定 · 改变航向或高度');
     txt(airTime,`${(Math.ceil(remaining*10)/10).toFixed(1)} 秒`);
     percent(airProgress,remaining / duration * 100);
   }
@@ -326,7 +328,7 @@ export function createUI() {
       const height = Math.max(0,player.y - ground(player.x,player.z));
       const launching = player.launch < LAUNCH_TIME;
       const low = !launching && height < 21;
-      const returning = player.departed && needsResupply(player);
+      const returning = player.departed && (player.ammo <= 3 || player.fuel <= 24 || player.life <= 40);
       const target = bombTarget(player);
       const covered = enemies.filter(enemy => distance(enemy.x,enemy.z,target.x,target.z) <= target.radius).length;
       lastThreat = activeThreat(enemies,game.front,target,lastThreat);
@@ -341,10 +343,10 @@ export function createUI() {
       let extra = `圈住红色敌军时，${fireHint}`;
       if (launching) {
         status = '自动离舰';
-        extra = touch ? '离舰后用左侧按键移动，右侧控制升降' : '离舰后用 W / S / A / D 移动，↑ / ↓ 升降';
+        extra = touch ? '飞机持续前飞，左侧调速转向，右侧升降' : '飞机持续前飞，W / S 调速，A / D 压翼转向';
       } else if (player.edgeLimited) {
-        status = '已到战区边界';
-        extra = low ? `${climbHint}，同时飞回战区` : '跟随方向提示飞回战区';
+        status = '正在自动转回战区';
+        extra = low ? `${climbHint}，避开地形` : '飞回战区后可手动转向';
       } else if (low) {
         status = '高度过低';
         extra = `${climbHint}，避开地形`;
@@ -361,17 +363,24 @@ export function createUI() {
       txt(order,status);
       txt(sub,extra);
       order.parentElement.dataset.tone = low || player.edgeLimited || returning ? 'warning' : 'normal';
+      txt(speed,Math.round(player.speed));
+      txt(heading,`${number((Math.round(degrees(player.yaw)) + 360) % 360,3)}°`);
       txt(altitude,number(height));
       altitude.parentElement.dataset.low = String(low);
 
       navCue.dataset.target = waypoint.type;
-      navCue.hidden = launching;
+      navCue.hidden = launching || player.edgeLimited;
       if (!navCue.hidden) {
-        const origin = waypoint.type === 'enemy' ? target : player;
-        const dx = waypoint.x - origin.x, dz = waypoint.z - origin.z;
         const inRange = waypoint.type === 'enemy' && covered > 0;
-        txt(routeInput,inRange ? '已对准' : movementCue(dx,dz,touch));
-        txt(waypointLabel,inRange ? '前线敌军' : `${waypoint.label} ${Math.round(Math.hypot(dx,dz))} 米`);
+        const range = distance(player.x,player.z,waypoint.x,waypoint.z);
+        txt(routeInput,inRange ? '已对准' : turnCue(player,waypoint,touch));
+        txt(waypointLabel,inRange ? '前线敌军' : `${waypoint.label} ${Math.round(range)} 米`);
+        carrierDirection.hidden = returning || !player.departed;
+        if (!carrierDirection.hidden) {
+          const canResupply = needsResupply(player);
+          const direction = turnCue(player,HOME,true);
+          txt(carrierDirection,`${canResupply ? '可补给' : '航母'} ${direction}`);
+        }
       }
       if (!mapDetail.hidden && game.time >= nextMap) {
         drawMap(game,waypoint);

@@ -20,7 +20,7 @@
     <h1>最后的<br><em>空中支援</em></h1>
     <p class="intro-copy">蓝军被压在山脚。歼-8E 自动离舰，把落点圈对准红色敌军投放，掩护蓝军夺取山顶。</p>
     <button id="start" class="primary" type="button">起飞出击 <span aria-hidden="true">↗</span></button>
-    <div class="intro-keys"><span><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> 前后左右</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span></div>
+    <div class="intro-keys"><span><kbd>W</kbd><kbd>S</kbd> 加速／减速</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span></div>
   </div>
   <footer class="intro-foot"><span class="intro-foot-left">单机战役</span><button id="intro-audio" class="quiet" type="button" aria-pressed="true">音效开</button></footer>
 </main>
@@ -31,7 +31,7 @@
   </header>
   <div class="flight-center">
     <div id="air-warning" class="air-warning" hidden><div><b>对空火力锁定 · 移开</b><span id="air-time"></span></div><div class="bar"><i id="air-progress"></i></div></div>
-    <div id="navigation-cue" class="navigation-cue" aria-label="飞行导航" hidden><b id="route-input"></b><span id="waypoint"></span></div>
+    <div id="navigation-cue" class="navigation-cue" aria-label="飞行导航" hidden><b id="route-input"></b><span id="waypoint"></span><span id="carrier-direction" class="carrier-direction" hidden></span></div>
   </div>
   <div class="toast" id="toast" aria-live="polite"></div>
   <section class="map-panel" aria-label="战术地图">
@@ -48,16 +48,20 @@
     <div><b id="battle-view-hit"></b><span id="battle-view-front" hidden>友军推进</span></div>
   </div>
   <div class="lower">
-    <div class="input-hint"><span><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> 前后左右</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span></div>
+    <div class="input-hint"><span><kbd>W</kbd><kbd>S</kbd> 加速／减速</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>↑</kbd><kbd>↓</kbd> 升降</span><span><kbd class="space">空格</kbd> 投放</span></div>
     <section class="gauges" aria-label="飞行仪表">
       <div class="gauge"><small>弹药</small><strong id="ammo">12</strong><span>/ 12</span><div class="bar"><i id="ammo-bar"></i></div></div>
       <div class="gauge"><small>燃油</small><strong id="fuel">100</strong><span>%</span><div class="bar"><i id="fuel-bar"></i></div></div>
       <div class="gauge"><small>机体</small><strong id="life">100</strong><span>%</span><div class="bar"><i id="life-bar"></i></div></div>
     </section>
   </div>
-  <div class="altitude"><small>离地高度</small><strong id="altitude">08</strong></div>
+  <div class="flight-instruments" aria-label="空速、航向和离地高度">
+    <div><small>空速</small><strong id="speed">0</strong><span> m/s</span></div>
+    <div><small>航向</small><strong id="heading">000°</strong></div>
+    <div class="altitude"><small>离地</small><strong id="altitude">08</strong><span> m</span></div>
+  </div>
   <div class="touch" aria-label="触控飞行">
-    <div class="touch-direction"><button data-key="KeyW" aria-label="前进">前</button><button data-key="KeyA" aria-label="左移">左</button><button data-key="KeyS" aria-label="后退">后</button><button data-key="KeyD" aria-label="右移">右</button></div>
+    <div class="touch-direction"><button data-key="KeyW" aria-label="加速">加速</button><button data-key="KeyA" aria-label="向左压翼转向">左转</button><button data-key="KeyS" aria-label="减速">减速</button><button data-key="KeyD" aria-label="向右压翼转向">右转</button></div>
     <div class="touch-actions"><button data-key="ArrowUp" aria-label="爬升">升</button><button data-key="ArrowDown" aria-label="下降">降</button><button data-key="Space">投放</button></div>
   </div>
 </main>
