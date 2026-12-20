@@ -8,7 +8,7 @@ import { createPilot, FIRST_DROP_AT, PILOT_KEYS, PILOT_TICK } from './pilot-inpu
 
 const project = fileURLToPath(new URL('../../',import.meta.url));
 const out = resolve(project,'artifacts/classic');
-const html = process.argv[2] ? resolve(process.argv[2]) : resolve(project,'../../03_试玩包/歼8海岛战役-提案同款.html');
+const html = process.argv[2] ? resolve(process.argv[2]) : resolve(project,'../../03_试玩包/歼8海岛战役-第八轮-提案同款.html');
 const url = pathToFileURL(html).href;
 const browser = await chromium.launch({ channel: 'chrome',headless: true });
 const profile = { viewport: { width:1440,height:900 }, deviceScaleFactor: 1 };

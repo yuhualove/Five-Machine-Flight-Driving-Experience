@@ -3,14 +3,14 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BLAST_RADIUS, bombTarget, distance } from '../src/sim.js';
+import { bombTarget } from '../src/sim.js';
 import { createPilot, FIRST_DROP_AT, PILOT_KEYS, PILOT_TICK } from './pilot-input.js';
 
 const project = fileURLToPath(new URL('../',import.meta.url));
 const out = resolve(project,'artifacts');
 const html = process.argv[2] ? resolve(process.argv[2]) : resolve(project,'../../03_试玩包/歼8海岛战役.html');
 const url = pathToFileURL(html).href;
-const browser = await chromium.launch({ channel: 'chrome',headless: true });
+const browser = await chromium.launch({ channel: process.env.J8_BROWSER || 'chrome',headless: true, args:['--disable-gpu-watchdog','--disable-background-networking','--disable-gpu-shader-disk-cache'] });
 const profile = { viewport: { width:1440,height:900 }, deviceScaleFactor: 1 };
 const page = await browser.newPage(profile);
 const failures = [];
@@ -66,7 +66,7 @@ async function completeCampaign({ sacrifice = false } = {}) {
   assert.equal(game.result.alive,expectedSurvival);
   assert.equal(game.result.sorties,2);
   assert.match(await page.locator('#result-copy').innerText(),expectedSurvival ? /保持飞行/ : /已坠毁/);
-  console.log(`Chrome / ${expectedSurvival ? 'survival' : 'after a crash'}: ${game.result.time.toFixed(1)} s, ${game.result.sorties} sorties, ${game.result.removed} cleared`);
+  console.log(`Browser / ${expectedSurvival ? 'survival' : 'after a crash'}: ${game.result.time.toFixed(1)} s, ${game.result.sorties} sorties, ${game.result.removed} cleared`);
 }
 
 try {
@@ -75,6 +75,18 @@ try {
   await page.locator('#start').waitFor();
   assert.match(await page.locator('h1').innerText(),/最后的\s*空中支援/);
   assert.equal(await page.locator('#scene').evaluate(canvas => !!canvas.getContext('webgl2')),true);
+  if(process.env.J8_CAPTURE==='1')await capture('01_主界面.png');
+  await page.locator('#inspect').click();
+  const tabs=page.locator('#picker button');
+  assert.equal(await tabs.count(),5);
+  for(let i=0;i<5;i++){
+    await tabs.nth(i).click();
+    assert.equal(await tabs.nth(i).innerText(),await page.locator('#model-title').innerText());
+    assert.ok(Number(await page.locator('#rotate').getAttribute('data-draws'))>0, 'gallery model must render '+i);
+    assert.equal(await page.locator('#intro').isVisible(),false);
+    if(process.env.J8_CAPTURE==='1')await capture('装备'+i+'.png');
+  }
+  await page.keyboard.press('Escape');
   await page.locator('#intro-audio').click();
   assert.equal(await page.locator('#intro-audio').innerText(),'音效关');
   await page.locator('#start').click();
@@ -83,20 +95,18 @@ try {
   assert.equal(approach.mode,'flight');
   assert.equal(await page.locator('#aim-text').isVisible(),true);
   if (process.env.J8_CAPTURE === '1') await capture('02_飞行.png');
-  await hold(PILOT_KEYS.fire,0.55,true);
+  await hold(PILOT_KEYS.fire,0.1,true);
   const launched = await read();
-  assert.equal(launched.player.ammo,10);
-  const aim = bombTarget(approach.player);
+  assert.equal(launched.player.ammo,11);
+  const { x, z, radius, fall } = bombTarget(approach.player);
   const [bomb] = launched.bombs;
-  assert.deepEqual(bomb.aim,aim);
-  assert.ok(distance(bomb.x,bomb.z,aim.x,aim.z) <= aim.radius);
-  assert.equal(bomb.radius,BLAST_RADIUS);
+  assert.deepEqual([bomb.x,bomb.z,bomb.radius],[x,z,radius]);
   assert.deepEqual([bomb.startX,bomb.startY,bomb.startZ],
     [approach.player.x,approach.player.y-2,approach.player.z]);
-  await advance(aim.fall,true);
+  await advance(fall,true);
   assert.ok((await read()).removed > 0);
-  await page.locator('#battle-view').waitFor();
-  assert.match(await page.locator('#battle-view-hit').innerText(),/压制 [1-9]/);
+  await page.locator('#toast.on').waitFor();
+  assert.match(await page.locator('#toast').innerText(),/命中/);
   if (process.env.J8_CAPTURE === '1') await capture('03_投放.png');
   await hold(PILOT_KEYS.dive,3,true);
   assert.equal((await read()).mode,'observe');
@@ -128,6 +138,8 @@ try {
   assert.equal(defeat.result.victory,false);
   assert.equal(defeat.result.alive,false);
   assert.equal(defeat.shotsFired,0);
+  assert.equal(await page.locator('#result').getAttribute('data-outcome'),'loss');
+  if(process.env.J8_CAPTURE==='1')await capture('05_撤离.png');
   await page.locator('#menu').click();
 
   await page.locator('#start').click();
@@ -153,12 +165,14 @@ try {
   assert.ok((await read()).time < .01);
   if (process.env.J8_FULL_FLIGHT === '1') {
     await completeCampaign();
+    assert.equal(await page.locator('#result').getAttribute('data-outcome'),'win');
+    if(process.env.J8_CAPTURE==='1')await capture('06_胜利.png');
     await page.locator('#replay').click();
     await completeCampaign({ sacrifice:true });
   }
   assert.deepEqual(outgoing,[]);
   assert.deepEqual(failures,[]);
-  console.log('Chrome / offline file: title, WebGL2, audio toggle, takeoff, aiming, hit, crash, observation, pause, defeat, turning, climbing, restart verified');
+  console.log('Browser / offline file: title, WebGL2, audio toggle, takeoff, aiming, hit, crash, observation, pause, defeat, turning, climbing, restart verified');
 } finally {
   await browser.close();
 }

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const out = resolve(process.argv[3] || 'artifacts/review');
-const url = pathToFileURL(resolve(process.argv[2] || '../../03_试玩包/歼8海岛战役.html')).href;
+const url = pathToFileURL(resolve(process.argv[2] || '../../03_试玩包/歼8海岛战役-第八轮.html')).href;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 const errors = [];

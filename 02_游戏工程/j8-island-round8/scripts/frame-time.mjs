@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {cpus} from 'node:os';
 import {createHash} from 'node:crypto';
-const file=resolve(process.argv[2]||'../../03_试玩包/歼8海岛战役.html');
+const file=resolve(process.argv[2]||'../../03_试玩包/歼8海岛战役-第八轮.html');
 const browser=await chromium.launch({channel:'chrome'});
 const report={cpu:cpus()[0].model,chrome:browser.version(),viewport:[1440,900],dpr:1,headless:true,
   hash:createHash('sha256').update(await readFile(file)).digest('hex'),runs:[]};

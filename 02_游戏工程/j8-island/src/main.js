@@ -19,12 +19,8 @@ async function main() {
   const pointers = new Map();
   const pressed = new Set();
   const input = {};
-  const options = new URLSearchParams(location.search);
-  const verification = options.has('verify');
-  const seedText = options.get('seed');
-  const fixedSeed = /^\d+$/.test(seedText ?? '') && Number(seedText) < 2 ** 32 ? Number(seedText) : undefined;
-  const newGame = () => createGame(fixedSeed ?? (!__FORMATION__ || verification ? 771 : Math.floor(Math.random() * 2 ** 32)));
-  let game = newGame();
+  const verification = new URLSearchParams(location.search).has('verify');
+  let game = createGame();
   let earlier, carry = 0, animation = 0;
   let paused = false;
   let pauseReason = '';
@@ -37,7 +33,7 @@ async function main() {
   }
 
   function reset(launch) {
-    game = newGame();
+    game = createGame();
     world.reset();
     ui.reset();
     paused = false;
@@ -92,7 +88,7 @@ async function main() {
   function paint(dt, cut = false) {
     audio.update(game,paused);
     const aimInfo = world.render(game,paused ? 0 : dt,animation,cut);
-    ui.update(game,paused,dt,aimInfo,pauseReason,world.battleView,world.markers);
+    ui.update(game,paused,dt,aimInfo,pauseReason,world.battleView);
   }
 
   function frame(time) {
@@ -114,7 +110,7 @@ async function main() {
     pause: togglePause,
     resume: togglePause,
     'watch-pause': togglePause,
-
+    audio: toggleAudio,
     'intro-audio': toggleAudio,
     'pause-audio': toggleAudio,
     'watch-speed': () => {
@@ -124,7 +120,7 @@ async function main() {
   });
 
   window.addEventListener('keydown',event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (document.getElementById('gallery').open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Escape') {
       event.preventDefault();
       if (!event.repeat) togglePause();
@@ -167,7 +163,7 @@ async function main() {
   if (verification) {
     window.j8Verify = {
       read() {
-        const { random, tacticsRandom, bombRandom, events, ...state } = game;
+        const { random, events, ...state } = game;
         return structuredClone(state);
       },
       advance(seconds, paintFrame = true) {

@@ -6,7 +6,7 @@ const CRAFT = [
     ["运-12II","Y-12","轻型多用途运输机","机翼架在机身上方，两侧各有一副螺旋桨。","要给物资安排舱位，选谁？","歼-7","运-12","运输任务需要容纳人员或货物的机舱。",17.24,14.86,.13,1],
     ["强-5","Q-5","航空历史展品 · 强击机","观察尖机鼻和两侧开口，再看看后掠的机翼。","这架模型的进气口画在哪里？","机身两侧","机鼻正中","这件剪影将两侧开口和尖机鼻放在了一起。",9.37,14.68,.13,0],
     ["歼-7","J-7","航空历史展品 · 歼击机","圆形机鼻开口和三角形的主翼，是两处线索。","从正面能看到哪种轮廓？","两副螺旋桨","圆形开口","比较机鼻，就能分清这里的歼-7与强-5。",7.37,13.86,.13,1],
-    ["歼-8E","J-8","航空历史展品 · 歼击机","看修长的机身，试着找出后方并排的两个圆口。","这件模型的尾部有几个圆口？","两个","一个","这里用双圆口表现双发轮廓，展签保留系列名。",9.53,18.51,.13,0]]
+    ["歼-8E","J-8","航空历史展品 · 歼击机","看修长的机身，试着找出后方并排的两个圆口。","这件模型的尾部有几个圆口？","两个","一个","这里用双圆口表现双发轮廓。",9.53,18.51,.13,0]]
 const MISSION = [
     {"short":"训练","kind":"height","goal":25.0,"limit":28.0,"ground_speed":34.0,"climb":8.5,"need_flaps":true,
      "controls":"操作：W 加速 · ↑ 抬头 · F 放/收襟翼","tip":"起飞前按 F 放襟翼；离地后按 F 收起。","air_tip":"保持爬升；到 15 m 后按 F 收襟翼，再飞到 25 m。","objective":"起飞并爬升至 25 m（放襟翼起飞，离地后收起）"},
@@ -26,12 +26,20 @@ const MODELS = [preload("res://assets/trainer.glb"),preload("res://assets/y12.gl
 const FIELD = preload("res://assets/airfield.glb")
 const TYPE = preload("res://assets/Flight.ttf")
 const FALLBACK = preload("res://assets/FlightFallback.ttf")
-const INK=Color("102e35")
-const CREAM=Color("fff6df")
-const GOLD=Color("ffcb6a")
-const CORAL=Color("ce4029")
-const FAINT=Color("c8e1d8")
-const PANEL=Color("0b2a32f3")
+# The guide points are model-local, measured on the illustrative meshes in assets/.
+const GUIDE = [
+    ["串列双座",Vector3(-.32,.89,-.16),1.42,"前后分坐的学员和教员都能沿着机身看向前方。","先放襟翼，离地后收起，爬升到 25 m。"],
+    ["上单翼",Vector3(-3.8,3.7,-1.6),2.07,"机翼在机身上部，机舱下部能留出装载空间。","装载货物，放襟翼，起飞后收起襟翼。"],
+    ["侧面进气口",Vector3(-.97,2.19,-3.5),2.46,"把进气口移到两侧，能让机鼻前方留出空间。","保持低空，在目标圈内投放。"],
+    ["机鼻进气口",Vector3(-.34,2.46,-6.56),2.86,"从正面看，空气可以从中心锥周围的开口进入。","离地后加力，截击 24 m 高的目标。"],
+    ["双发尾喷口",Vector3(-.49,2.36,8.7),.24,"观察机尾并排的喷口，再与歼-7 的单喷口对比。","保持加力，爬升至 48 m 完成拦截。"]
+]
+const INK=Color("091e2d")
+const CREAM=Color("f8faf6")
+const GOLD=Color("ffaf52")
+const CORAL=Color("ff805d")
+const FAINT=Color("c6d9e6")
+const PANEL=Color("081d2ff1")
 const LIMIT=28.0
 const GOAL=25.0
 var mode=Phase.HANGAR
@@ -63,8 +71,23 @@ var target_pos=Vector3.ZERO
 var flaps_deployed=false
 var cargo_heavy=false
 var released=false
+var drop_window=false
 var fail_reason=""
 var afterburner_hold=false
+var detail=false
+var guide_dot:Control
+var guide_line:Line2D
+var guide_name:Label
+var stage_label:Label
+var distance_label:Label
+var extra:Button
+var cargo_button:Button
+var lift_bar:ColorRect
+var answer_buttons:Array[Button]=[]
+var review_label:Label
+var result_totals:Label
+const SEA=Color("78e6d5")
+const SLATE=Color("1c394d")
 
 
 func _ready():
@@ -134,7 +157,7 @@ func _ready():
     ui.size=Vector2(1280,720)
     ui.mouse_filter=Control.MOUSE_FILTER_IGNORE
     var style=Theme.new()
-    TYPE.fallbacks.append(FALLBACK)
+    if not TYPE.fallbacks.has(FALLBACK):TYPE.fallbacks.append(FALLBACK)
     style.default_font=TYPE
     ui.theme=style
     overlay.add_child(ui)
@@ -164,7 +187,7 @@ func text_at(s,x,y,w,h,sz,col=CREAM,center=false):
 func flat(bg):
     var st=StyleBoxFlat.new()
     st.bg_color=bg
-    st.set_corner_radius_all(7)
+    st.set_corner_radius_all(3)
     return st
 
 func action(s,x,y,w,h,fn,col=CREAM,fg=INK,sz=22):
@@ -188,11 +211,15 @@ func clear_ui():
         n.queue_free()
     thrust_hold=false
     pitch_hold=false
+    answer_buttons.clear()
+    cargo_button=null
+    extra=null
+    guide_dot=null
 
 func fade():
     var grad=Gradient.new()
-    grad.offsets=PackedFloat32Array([0,.24,.51,1])
-    grad.colors=PackedColorArray([Color("08262df5"),Color("08262dcc"),Color("08262d00"),Color("08262d00")])
+    grad.offsets=PackedFloat32Array([0,.27,.54,1])
+    grad.colors=PackedColorArray([Color("041322ff"),Color("071c2ef0"),Color("09203600"),Color("09203600")])
     var texture=GradientTexture2D.new()
     texture.gradient=grad
     texture.width=256
@@ -203,25 +230,88 @@ func fade():
     ui.add_child(layer)
 
 func mark():
-    rect(48,41,8,34,CORAL)
-    rect(61,41,4,34,GOLD)
-    text_at("五机试飞场",80,32,210,49,30)
-    text_at("FIVE FLIGHT    /    05",81,78,234,25,14,GOLD)
+    var badge=Polygon2D.new()
+    badge.polygon=PackedVector2Array([Vector2(0,7),Vector2(19,7),Vector2(25,15),Vector2(28,0),Vector2(31,15),Vector2(37,7),Vector2(56,7),Vector2(44,19),Vector2(34,19),Vector2(28,32),Vector2(22,19),Vector2(12,19)])
+    badge.color=CREAM
+    badge.position=Vector2(49,40)
+    ui.add_child(badge)
+    rect(50,40,16,3,GOLD)
+    rect(89,40,16,3,GOLD)
+    text_at("五机试飞场",119,32,235,45,24)
+    text_at("任务决定设计",121,73,267,24,15,GOLD)
+
+func paragraph(s,x,y,w,h,sz,col=FAINT):
+    var t=text_at(s,x,y,w,h,sz,col)
+    t.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    return t
 
 func specimen():
     for rotor in rotors:rotor.rotation.z=0
-    var span:float=CRAFT[chosen][8]
-    var size:float=maxf(span,CRAFT[chosen][9]*.936)
+    var size:float=maxf(CRAFT[chosen][8],CRAFT[chosen][9]*.936)
     var p:Vector3=aircraft.position+Vector3.UP*(0.0 if chosen==0 else 2.36)
-    var a=.962+sin(time*.38)*.174
+    var a:float=.992+sin(time*.38)*.149
+    var point:Vector3=aircraft.to_global(GUIDE[chosen][1])
+    if detail:
+        a=GUIDE[chosen][2]
+        p=point
+        size*=.57 if chosen<2 else .445
     var side=Vector3(cos(a),0,sin(a))
     camera.fov=34
-    var t=p-side*size*.256-Vector3.UP*(size*.034)
-    camera.position=t+Vector3(-sin(a),.354,cos(a))*size*1.627
-    camera.look_at(t,Vector3.UP)
+    var target=p-side*size*.281-Vector3.UP*(size*.048)
+    camera.position=target+Vector3(-sin(a),.263 if detail else .354,cos(a))*size*1.65
+    camera.look_at(target,Vector3.UP)
+    if is_instance_valid(guide_dot):
+        var screen:Vector2=camera.unproject_position(point)
+        var end=Vector2(clampf(screen.x+70,636,1056),clampf(screen.y-106,109,446))
+        guide_dot.position=screen-Vector2(6,6)
+        guide_line.points=PackedVector2Array([screen,Vector2(end.x,end.y),end+Vector2(26,0)])
+        guide_name.position=end+Vector2(26,-17)
+
+func toggle_detail():
+    detail=not detail
+    hangar_ui()
+    specimen()
+    print("DETAIL ",CRAFT[chosen][1]," ",detail)
+
+func hangar_ui():
+    clear_ui()
+    fade()
+    mark()
+    var a=CRAFT[chosen]
+    var g=GUIDE[chosen]
+    rect(1000,36,230,73,PANEL)
+    text_at("试飞  %d / 5       答对  %d / 5"%[flown.size(),solved.size()],1007,43,216,31,16,CREAM,true)
+    for j in 5:rect(1016+j*40,85,36,5,SEA if solved.has(j) else GOLD if flown.has(j) else SLATE)
+    text_at("机型档案   /   0%d    ·    "%(chosen+1)+a[1],52,134,380,30,17,GOLD)
+    text_at(a[0],46,158,425,101,69)
+    text_at(a[2].replace("航空历史展品 · ",""),52,258,433,37,23,CREAM)
+    rect(52,317,34,3,GOLD)
+    text_at("观察   /   "+g[0],52,333,391,36,20,SEA)
+    paragraph(g[3] if detail else a[3],52,371,369,68,19)
+    text_at("试飞   /   "+MISSION[chosen]["short"],52,452,398,34,20,GOLD)
+    paragraph(g[4],52,485,392,64,18,CREAM)
+    action("返回全机   V" if detail else "查看细节   V",1027,494,201,50,toggle_detail,PANEL,CREAM,18)
+    if detail:
+        guide_line=Line2D.new()
+        guide_line.default_color=GOLD
+        guide_line.width=2.4
+        ui.add_child(guide_line)
+        guide_dot=rect(0,0,12,12,GOLD)
+        guide_name=text_at(g[0],0,0,150,34,17,INK,true)
+        guide_name.add_theme_stylebox_override("normal",flat(GOLD))
+    rect(0,574,1280,146,PANEL)
+    for j in 5:
+        var on=chosen==j
+        var tag=CRAFT[j][0]
+        action("0%d    "%(j+1)+tag,49+j*177,595,164,61,show_hangar.bind(j),CREAM if on else SLATE,INK if on else CREAM,19)
+        if solved.has(j) or on:rect(49+j*177,595,164,4,SEA if solved.has(j) else GOLD)
+    action("开始试飞    ENTER",958,595,271,61,launch,GOLD,INK,22)
+    text_at("左右键或 1 - 5 选机     /     V 查看细节",51,667,523,32,15,FAINT)
+    text_at("机型名称为游戏显示名，场景、涂装与飞行数值均为演示设定",665,667,571,32,15,FAINT,true)
 
 func show_hangar(i:int):
     chosen=posmod(i,5)
+    detail=false
     mode=Phase.HANGAR
     correct=false
     speed=0
@@ -231,6 +321,7 @@ func show_hangar(i:int):
     flaps_deployed=false
     cargo_heavy=false
     released=false
+    drop_window=false
     fail_reason=""
     afterburner_hold=false
     _clear_target()
@@ -244,36 +335,20 @@ func show_hangar(i:int):
     rotors.clear()
     for k in ["Prop","RotorL","RotorR"]:
         if aircraft.has_node(k):rotors.append(aircraft.get_node(k))
+    hangar_ui()
     specimen()
-    fade()
-    mark()
-    var a=CRAFT[chosen]
-    text_at("机型档案     /     0%d   —   05"%(chosen+1),51,182,364,33,18,GOLD)
-    text_at(a[0],46,208,425,114,77)
-    text_at(a[2],52,330,440,44,26,CREAM)
-    rect(53,398,51,4,GOLD)
-    var tip=text_at(a[3],51,418,352,90,20,FAINT)
-    tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    text_at("轻触机型切换    /    方向键左右选择",52,524,438,40,17)
-    rect(0,584,1280,136,PANEL)
-    for j in 5:
-        var on=chosen==j
-        var tag=CRAFT[j][0]
-        if solved.has(j):tag+="  ·  通过"
-        action(tag,45+j*177,602,163,63,show_hangar.bind(j),GOLD if on else Color("234750"),INK if on else CREAM,20)
-    action("开始试飞    ENTER",966,602,265,63,launch,CORAL,CREAM,22)
-    text_at("已试飞  %d / 5       已答对  %d / 5"%[flown.size(),solved.size()],46,671,435,30,16,FAINT)
-    text_at("虚构场景    /    外观为美术设计    /    数值为游戏设定",654,671,576,30,16,FAINT,true)
-    print("SELECT ",a[1])
+    print("SELECT ",CRAFT[chosen][1])
 
 func launch():
     if mode!=Phase.HANGAR:return
+    detail=false
     clear_ui()
     mode=Phase.GROUND
     time=0
     flaps_deployed=false
     cargo_heavy=false
     released=false
+    drop_window=false
     fail_reason=""
     afterburner_hold=false
     _clear_target()
@@ -281,20 +356,36 @@ func launch():
     if m.has("target"):
         _spawn_target()
     chase(1)
-    rect(35,32,312,96,PANEL)
-    text_at("跑道 36    /    "+CRAFT[chosen][1],54,42,267,25,15,GOLD)
-    top=text_at("",53,69,293,47,29)
-    rect(878,32,364,102,PANEL)
-    meter=text_at("",895,42,328,44,21,CREAM,true)
-    rect(904,99,312,9,Color("385461"))
-    bar=rect(904,99,1,9,GOLD)
-    rect(0,579,1280,141,PANEL)
-    board=text_at("",43,589,741,64,25)
-    text_at("目标  /  "+String(m["objective"]),44,658,480,28,15,FAINT)
-    action("重选",536,653,88,40,show_hangar.bind(chosen),Color("31555b"),CREAM,18)
-    action("重来 R",635,653,96,40,restart,Color("31555b"),CREAM,18)
-    go=action("按住加速   W",772,607,218,81,Callable(),GOLD,INK,23)
-    lift=action("抬头   ↑",1005,607,231,81,Callable(),CORAL,CREAM,23)
+    rect(34,30,302,103,PANEL)
+    rect(34,30,5,103,GOLD)
+    text_at("跑道 36   /   0%d     "%(chosen+1)+CRAFT[chosen][1],55,42,262,27,16,GOLD)
+    top=text_at("",54,69,277,47,27)
+    rect(861,30,383,103,PANEL)
+    meter=text_at("",878,44,350,41,22,CREAM,true)
+    rect(884,100,149,7,SLATE)
+    rect(1072,100,149,7,SLATE)
+    bar=rect(884,100,1,7,GOLD)
+    lift_bar=rect(1072,100,1,7,SEA)
+    distance_label=text_at("",458,39,364,44,18,CREAM,true)
+    distance_label.add_theme_stylebox_override("normal",flat(PANEL))
+    rect(0,557,1280,163,PANEL)
+    stage_label=text_at("",43,571,528,29,16,GOLD)
+    board=paragraph("",43,602,568,59,21,CREAM)
+    text_at("目标  /  "+String(m["objective"]),43,666,562,26,15,FAINT)
+    action("选机  Esc",1019,500,106,42,show_hangar.bind(chosen),PANEL,CREAM,15)
+    action("重来  R",1136,500,105,42,restart,PANEL,CREAM,15)
+    if m.get("need_cargo",false):
+        cargo_button=action("",643,594,132,85,toggle_cargo,SLATE,CREAM,16)
+    if m.get("need_flaps",false):
+        extra=action("",787,594,132,85,toggle_flaps,SLATE,CREAM,16)
+    elif m.get("afterburner",false):
+        extra=action("加力  Shift",730,594,189,85,Callable(),SLATE,CREAM,19)
+        extra.button_down.connect(func():afterburner_hold=true)
+        extra.button_up.connect(func():afterburner_hold=false)
+    else:
+        extra=action("投放  Space",730,594,189,85,drop_payload,SLATE,CREAM,19)
+    go=action("加速   W",931,594,149,85,Callable(),GOLD,INK,21)
+    lift=action("抬头   ↑",1092,594,149,85,Callable(),CREAM,INK,21)
     go.button_down.connect(func():thrust_hold=true)
     go.button_up.connect(func():thrust_hold=false)
     lift.button_down.connect(func():pitch_hold=true)
@@ -302,16 +393,66 @@ func launch():
     update_ui(String(m["tip"]))
     print("ROLL ",CRAFT[chosen][1])
 
+func toggle_flaps():
+    flaps_deployed=not flaps_deployed
+    print("FLAPS ",CRAFT[chosen][1]," ",flaps_deployed)
+
+func toggle_cargo():
+    if mode!=Phase.GROUND:return
+    cargo_heavy=not cargo_heavy
+    print("CARGO ",CRAFT[chosen][1]," ",cargo_heavy)
+
+func drop_payload():
+    if mode!=Phase.AIR or released:return
+    released=true
+    print("RELEASE ",CRAFT[chosen][1])
+
 func update_ui(tip):
-    board.text=tip
     var m:Dictionary=MISSION[chosen]
     var limit:float=float(m["limit"])
     var goal:float=float(m["goal"])
     var ready=speed>=limit or coast>0
-    top.text=CRAFT[chosen][0]+"    /    "+String(m["short"])
-    meter.text="速度  %02d      高度  %02d / %02d"%[int(speed),int(height_score),int(goal)]
-    bar.size.x=312*clampf(height_score/goal if mode==Phase.AIR else speed/limit,0,1)
-    bar.color=Color("8cd8bb") if ready else GOLD
+    var ground=mode==Phase.GROUND
+    var threshold:float=limit if ground else float(m.get("min_speed",m["ground_speed"]))
+    top.text=CRAFT[chosen][0]+"   /   "+String(m["short"])
+    meter.text="速度  %02d / %02d      高度  %02d / %02d"%[int(speed),int(threshold),int(height_score),int(goal)]
+    bar.size.x=149*clampf(speed/threshold,0,1)
+    lift_bar.size.x=149*clampf(height_score/goal,0,1)
+    bar.color=SEA if speed>=threshold else GOLD
+    stage_label.text="01    /    起飞准备" if ground else "03    /    空中任务"
+    distance_label.text="离地速度达到 %d 后抬头"%int(limit) if ground else "目标高度   %d m"%int(goal)
+    lift.text="抬头   ↑" if ground else "爬升   ↑"
+    go.visible=ground
+    if cargo_button:
+        cargo_button.text="卸货   C" if cargo_heavy else "装货   C"
+        cargo_button.visible=ground
+    if m.get("need_flaps",false):
+        extra.text="收襟翼   F" if flaps_deployed else "放襟翼   F"
+    if ground:
+        if m.get("need_cargo",false) and not cargo_heavy:
+            tip="按 C 装载货物，再放下襟翼。"
+        elif m.get("need_flaps",false) and not flaps_deployed:
+            tip="按 F 放下襟翼，准备滑跑。"
+        elif ready:
+            stage_label.text="02    /    可以离地"
+            tip="现在按 ↑ 抬头，离开跑道！"
+        elif not pitch_hold and not Input.is_key_pressed(KEY_UP):
+            tip="按住 W 加速，速度达到 %d 后按 ↑ 抬头。"%int(limit)
+    elif m.get("need_flaps",false):
+        if not flaps_deployed:tip="襟翼已收起，继续爬升到 25 m。"
+        elif height_score>=15:tip="现在按 F 收起襟翼，继续爬升。"
+    elif m.has("target"):
+        var d=aircraft.position.distance_to(target_pos)
+        distance_label.text="目标距离  %d m     /     范围  %d m"%[ceili(d),int(m["hit_radius"])]
+        if m["kind"]=="strike" and d<=float(m["hit_radius"]):
+            if not drop_window:print("DROP WINDOW ",CRAFT[chosen][1])
+            drop_window=true
+            tip="已进入投放范围，现在按空格！"
+            distance_label.text="进入范围    /    立即投放"
+        elif m.get("afterburner",false):
+            tip="按住 Shift 加力，速度达到 %d 后保持至拦截。"%int(threshold)
+            if speed>=threshold:tip="速度达标，保持加力接近目标。"
+    board.text=tip
 
 func chase(weight:float):
     var p=aircraft.position
@@ -454,55 +595,64 @@ func finish(ok:bool):
     var a=CRAFT[chosen]
     fade()
     mark()
+    var accent=SEA if ok else CORAL
+    text_at("0%d   /   "%(chosen+1)+a[0]+"     ·     "+MISSION[chosen]["short"],52,133,463,32,18,accent)
+    review_label=text_at("试飞通过" if ok else "试飞未通过",48,161,513,88,55)
+    rect(52,262,394,2,SLATE)
     if ok:
         flown[chosen]=true
-        text_at("试飞通过     /     "+a[1],48,145,472,72,42)
-        text_at("本关完成    ·    已试飞 %d / 5"%flown.size(),51,218,412,34,19,GOLD)
-        var ask=text_at(a[4],52,263,401,92,25)
-        ask.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-        for j in 2:action(a[5+j],52+j*181,372,168,59,answer.bind(j),CREAM,INK,21)
-        exchange=text_at("点选答案，再带着问题看下一架。",52,447,396,89,20,FAINT)
-        exchange.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+        paragraph(a[4],52,279,416,81,24,CREAM)
+        for j in 2:
+            var b=action(str(j+1)+"   "+a[5+j],52+j*204,377,192,60,answer.bind(j),SLATE,CREAM,19)
+            answer_buttons.append(b)
+        exchange=paragraph("选择答案，回想刚才观察到的机身特征。",52,451,402,104,20)
     else:
-        text_at("任务失败",47,182,442,93,48)
-        var reason=fail_reason if fail_reason!="" else "再试一次。"
-        var msg=text_at(reason,51,287,371,147,24)
-        msg.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    action("重新试飞   R",52,593,188,70,restart,CREAM,INK,21)
-    action("换架飞机",258,593,176,70,show_hangar.bind((chosen+1)%5 if ok else chosen),CORAL,CREAM,21)
+        paragraph(fail_reason,52,290,410,85,26,CORAL)
+        paragraph("再试一次   /   "+MISSION[chosen]["tip"],52,382,402,122,20)
+    action("重新试飞   R",52,589,186,64,restart,CREAM if ok else GOLD,INK,20)
+    action("下一架   Enter" if ok else "返回机库",251,589,196,64,continue_review,GOLD if ok else SLATE,INK if ok else CREAM,20)
+    result_totals=text_at("已试飞  %d / 5     ·     已答对  %d / 5"%[flown.size(),solved.size()],52,663,408,31,16,FAINT)
     print("PASS " if ok else "RETRY ",a[1])
+
+func continue_review():
+    show_hangar(chosen+1 if mode==Phase.REVIEW else chosen)
 
 func answer(i):
     if mode!=Phase.REVIEW or correct:return
-    if i==CRAFT[chosen][11]:
+    var right=i==CRAFT[chosen][11]
+    var button=answer_buttons[i]
+    for state in ["normal","hover","pressed"]:
+        button.add_theme_stylebox_override(state,flat(SEA if right else CORAL))
+        button.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",INK)
+    if right:
         correct=true
         solved[chosen]=true
-        exchange.text=("五机全通关！让退役的真机，继续上课。" if solved.size()==5 else "答对了！"+CRAFT[chosen][7])
-        exchange.add_theme_color_override("font_color",GOLD)
+        exchange.text="答对了！"+CRAFT[chosen][7]
+        exchange.add_theme_color_override("font_color",SEA)
+        review_label.text="五机全通关" if solved.size()==5 else "知识点已掌握"
+        result_totals.text="已试飞  %d / 5     ·     已答对  %d / 5"%[flown.size(),solved.size()]
         print("SOLVED ",chosen," ",solved.size())
-    else:exchange.text="再看一眼。"+CRAFT[chosen][3]
+    else:
+        exchange.text="再看一眼。"+CRAFT[chosen][3]
+        exchange.add_theme_color_override("font_color",GOLD)
 
 func _unhandled_key_input(e):
     if not e.pressed or e.echo:return
     if mode==Phase.HANGAR:
         if e.keycode==KEY_LEFT:show_hangar(chosen-1)
         if e.keycode==KEY_RIGHT:show_hangar(chosen+1)
+        if e.keycode==KEY_V:toggle_detail()
         if e.keycode>=KEY_1 and e.keycode<=KEY_5:show_hangar(e.keycode-KEY_1)
         if e.keycode in [KEY_ENTER,KEY_SPACE]:launch()
-    elif mode in [Phase.GROUND,Phase.AIR]:
-        if e.keycode==KEY_F:
-            flaps_deployed=not flaps_deployed
-            print("FLAPS ",CRAFT[chosen][1]," ",flaps_deployed)
-        elif e.keycode==KEY_C:
-            cargo_heavy=not cargo_heavy
-            print("CARGO ",CRAFT[chosen][1]," ",cargo_heavy)
-        elif e.keycode==KEY_SPACE and mode==Phase.AIR and String(MISSION[chosen]["kind"])=="strike" and not released:
-            released=true
-            print("RELEASE ",CRAFT[chosen][1])
-        elif e.keycode==KEY_R:
-            restart()
+    elif e.keycode==KEY_ESCAPE:show_hangar(chosen)
     elif e.keycode==KEY_R:restart()
-    elif e.keycode==KEY_ESCAPE or ((mode==Phase.REVIEW or mode==Phase.MISSED) and e.keycode==KEY_ENTER):show_hangar(chosen)
+    elif mode in [Phase.GROUND,Phase.AIR]:
+        var m:Dictionary=MISSION[chosen]
+        if e.keycode==KEY_F and m.get("need_flaps",false):toggle_flaps()
+        elif e.keycode==KEY_C and m.get("need_cargo",false):toggle_cargo()
+        elif e.keycode==KEY_SPACE and m["kind"]=="strike":drop_payload()
+    elif e.keycode==KEY_ENTER:continue_review()
+    elif e.keycode in [KEY_1,KEY_2]:answer(e.keycode-KEY_1)
 
 func _physics_process(dt):
     time+=dt

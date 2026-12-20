@@ -94,14 +94,7 @@ export function createAudio() {
           tone(82,31,.54,gain*.75);
           if (event.removed) tone(462,435,.22,.2,.20,'triangle');
         }
-        if (event.type === 'hurt') {
-          if (event.light) {
-            tone(1250,590,.075,.075,0,'triangle');
-            tone(630,340,.09,.05,.029,'triangle');
-          } else {
-            tone(143,67,.22,.18,.01,'square');
-          }
-        }
+        if (event.type === 'hurt') tone(143,67,.22,.18,.01,'square');
         if (event.type === 'death') { boom(1.03,1.09,510); tone(74,32,.67,.54); }
         if (event.type === 'resupply' || (event.type === 'result' && event.victory)) {
           tone(392,392,.31,.19,0,'triangle');

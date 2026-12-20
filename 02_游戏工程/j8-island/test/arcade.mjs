@@ -3,7 +3,7 @@ import { mkdir,writeFile,rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-const [dir='新操作',file='../../03_试玩包/歼8海岛战役.html',mode='flight7']=process.argv.slice(2);
+const [dir='新操作',file='../../03_试玩包/歼8海岛战役.html',mode='fly']=process.argv.slice(2);
 const out=resolve('artifacts',dir);
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({...(process.env.J8_SHELL ? {} : {channel:'chrome'}),headless:true});
@@ -18,7 +18,7 @@ let start=Date.now();
 const wait=async seconds=>page.waitForTimeout(Math.max(0,seconds*1000-(Date.now()-start)));
 const snap=async(name,t=0)=>{
  await wait(t);
- const frame=await page.evaluate(()=>Object.fromEntries(['order','speed','heading','ammo','life','hit-loss','toast','progress-label','altitude','route-input','fuel','air-warning','allied-power','enemy-power','aim-text','watch-pct','result-title','result-copy'].map(id=>[id,document.getElementById(id)?.innerText])));
+ const frame=await page.evaluate(()=>Object.fromEntries(['order','speed','heading','ammo','life','toast','progress-label','altitude','route-input','fuel','air-warning','allied-power','enemy-power','aim-text','watch-pct','result-title','result-copy'].map(id=>[id,document.getElementById(id)?.innerText])));
  log.push({name,t:(Date.now()-start)/1000,...frame});
  console.log(name,frame.order,frame.altitude,frame.ammo,frame.life,frame['allied-power'],frame['enemy-power'],frame['aim-text']?.replaceAll('\n',' '),frame['result-title']);
  await page.screenshot({path:resolve(out,name+'.jpg'),quality:92,timeout:5000});
@@ -31,22 +31,7 @@ try{
  await q('start').waitFor({timeout:6000});
  await snap('首页');if(mode==='campaign')await page.waitForTimeout(1300);await click('start');start=Date.now();
  await snap('离舰',.94);
- if(mode==='high7'){
-   await down('ArrowUp',2.91);await up('ArrowUp',5.85);await snap('高空散布',6.64);
-   await press('Space',7.13);await snap('高空投放',7.52);await snap('高空落点',8.67);
-   assert.match(await q('aim-text').innerText(),/散布半径 5[0-5] 米/);
- }else if(mode==='flight7'){
-   await snap('低空散布',6.43);await down('Space',7);
-   await snap('机腹投放',7.58);await snap('编队命中',8.38);
-   await up('Space',9.4);await down('a');await snap('伏兵',10.45);await up('a',12.7);
-   await snap('返航',15.1);await down('a',19);await down('ArrowUp');
-   await up('ArrowUp',19.55);await snap('补给',20.04);await up('a',21.85);
-   await down('Space',24.75);await snap('再次出击',26.3);await up('Space',29);
-   await down('ArrowDown',29.2);await q('spectate').waitFor({timeout:9000});await up('ArrowDown');
-   await snap('观战');await q('result').waitFor({timeout:45000});await snap('战果');
-   assert.match(await q('result-title').innerText(),/友军夺取山顶/);
-   assert.match(await q('stat-sorties').innerText(),/2/);
- }else if(mode==='flight6'||mode==='survive6'){
+ if(mode==='flight6'||mode==='survive6'){
    await snap('进场',6.6);
    await down('Space',7.25);await snap('机腹投放',7.41);await snap('下落',7.72);await snap('命中',8.28);
    await up('Space',9.4);await down('a');await snap('左转',10.4);await up('a',12.7);

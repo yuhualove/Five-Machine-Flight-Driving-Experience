@@ -5,9 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test/*.test.js test/classic/*.test.js",
-    "test:browser": "node test/browser.mjs",
-    "test:browser:classic": "node test/classic/browser.mjs"
+    "test": "node --test test/sim.test.js test/pilot.test.js",
+    "test:browser": "node test/browser.mjs"
   },
   "dependencies": {
     "esbuild": "^0.25.12",
