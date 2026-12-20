@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="《五机试飞场》在线试玩入口，包含歼-8E 海岛战役第八轮正式版、提案同款、第六轮升级版与五机科普 B-lite。">
+  <meta name="description" content="《五机试飞场》在线试玩入口：歼-8E 海岛战役 UI 升级版、第八轮正式版、提案同款、第六轮升级版与五机科普 B-lite。">
   <title>五机试飞场 · 在线试玩</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <style>
@@ -353,13 +353,19 @@
       border-color: rgba(240, 178, 75, 0.38);
       background:
         linear-gradient(180deg, rgba(8, 24, 38, 0.08), rgba(8, 23, 37, 0.94) 64%),
+        url("./media/j8-upgrade-drop.jpg") center / cover;
+    }
+
+    .game-card.round8 {
+      background:
+        linear-gradient(180deg, rgba(8, 24, 38, 0.10), rgba(8, 23, 37, 0.94) 66%),
         url("./media/j8-island-round8.jpg") center / cover;
     }
 
     .game-card.godot {
       background:
         linear-gradient(180deg, rgba(8, 24, 38, 0.14), rgba(8, 23, 37, 0.95) 66%),
-        url("./media/five-flight-hangar.png") center / cover;
+        url("./media/b-lite-upgrade.jpg") center / cover;
     }
 
     .game-card.classic {
@@ -602,22 +608,22 @@
           <h1>从试飞机库到海岛，<br><span>立即进入任务。</span></h1>
           <p class="lead">《五机试飞场》把“任务决定设计”的科普任务与独立歼-8E 海岛战役放在同一入口。无需下载，选择版本即可用桌面浏览器开始。</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="./games/j8-round8.html">开始第八轮海岛战役</a>
+            <a class="button button-primary" href="./games/j8-island-upgrade.html">进入 UI 升级版海岛战役</a>
             <a class="button button-secondary" href="./games/b-lite/">进入五机科普机库</a>
           </div>
           <div class="quick-facts" aria-label="项目概要">
-            <div class="fact"><strong>4 个在线入口</strong><span>两套独立游戏体系</span></div>
+            <div class="fact"><strong>5 个在线入口</strong><span>两套独立游戏体系</span></div>
             <div class="fact"><strong>WebGL 2</strong><span>桌面浏览器运行</span></div>
             <div class="fact"><strong>零安装</strong><span>点击即可加载</span></div>
           </div>
         </div>
 
         <div class="hero-visual">
-          <img src="./media/j8-island-round8.jpg" alt="歼-8E 海岛战役第八轮画面">
+          <img src="./media/j8-upgrade-title.jpg" alt="歼-8E 海岛战役 UI 升级版主界面">
           <div class="hero-caption">
             <div>
-              <strong>歼-8E 海岛战役 · 第八轮</strong>
-              <small>持续前飞、压翼转向、航母补给与地面推进</small>
+              <strong>歼-8E 海岛战役 · UI 升级版</strong>
+              <small>任务简报、装备图鉴、HUD 与行动报告统一升级</small>
             </div>
             <span class="status-chip">在线可玩</span>
           </div>
@@ -632,11 +638,24 @@
             <p class="eyebrow">PLAY ONLINE</p>
             <h2>选择试玩入口</h2>
           </div>
-          <p>所有入口均由当前仓库的 <code>main</code> 分支自动发布。首次进入 B-lite 需加载约 32 MB 的 Godot Web 运行时。</p>
+          <p>所有入口由 <code>gh-pages</code> 部署分支提供；<code>main</code> 中保留源码与 <code>upgrade/island-ui-20261220</code> 升级记录。首次进入 B-lite 需加载约 32 MB 的 Godot Web 运行时。</p>
         </div>
 
         <div class="game-grid">
-          <a class="game-card featured" href="./games/j8-round8.html">
+          <a class="game-card featured" href="./games/j8-island-upgrade.html">
+            <div class="badge-row">
+              <span class="badge amber">UI 升级版</span>
+              <span class="badge">Three.js · 新界面</span>
+            </div>
+            <h3>歼-8E 海岛战役 · UI 升级版</h3>
+            <p>任务简报、五组 3D 装备图鉴、飞行 HUD、暂停/观战与行动报告统一升级；海岛、蓝红兵种与歼-8E 程序模型重做。</p>
+            <div class="card-footer">
+              <span class="card-meta">路演主推 · upgrade/island-ui-20261220</span>
+              <span class="card-link">立即游玩</span>
+            </div>
+          </a>
+
+          <a class="game-card round8" href="./games/j8-round8.html">
             <div class="badge-row">
               <span class="badge amber">第八轮正式版</span>
               <span class="badge">Three.js</span>
@@ -651,13 +670,13 @@
 
           <a class="game-card godot" href="./games/b-lite/">
             <div class="badge-row">
-              <span class="badge cyan">五机科普主工程</span>
+              <span class="badge cyan">五机科普主工程 · UI 升级</span>
               <span class="badge">Godot Web</span>
             </div>
             <h3>五机试飞场 · B-lite 机库</h3>
-            <p>从 3D 机库选择五架飞机，阅读型号任务，完成滑跑、飞行、知识问答与进度反馈，体验“任务决定设计”。</p>
+            <p>统一机库徽标与观察线索，新增 <kbd>V</kbd> 细节镜头、HUD 分段条与可点击操作按钮；从五架飞机出发体验“任务决定设计”。</p>
             <div class="card-footer">
-              <span class="card-meta">首次加载较久 · WebGL 2</span>
+              <span class="card-meta">升级版 · 首次加载较久 · WebGL 2</span>
               <span class="card-link">进入机库</span>
             </div>
           </a>
@@ -694,10 +713,11 @@
     <section id="notes">
       <div class="wrap info-grid">
         <div class="info-panel">
-          <h3>页面与版本边界</h3>
-          <ul class="check-list">
-            <li>海岛战役与 Godot B-lite 是两套独立工程，入口、玩法和进度互不混用。</li>
-            <li>海岛新增兵种与程序示意化歼-8E 用于玩法识别，模型比例、涂装和数值属于游戏设定。</li>
+            <h3>页面与版本边界</h3>
+            <ul class="check-list">
+              <li>海岛战役与 Godot B-lite 是两套独立工程，入口、玩法和进度互不混用。</li>
+              <li>“UI 升级版”对应 <code>upgrade/island-ui-20261220</code>：统一海岛与 B-lite 视觉、3D 装备图鉴、HUD/行动报告，并保留旧版本作对照。</li>
+              <li>海岛新增兵种与程序示意化歼-8E 用于玩法识别，模型比例、涂装和数值属于游戏设定。</li>
             <li>B-lite 保留团队原始五架 Godot GLB 与固定方向单跑道任务，未加入自由转向、完整进近着陆或实时 AI 塔台。</li>
             <li>当前验证范围为桌面 Chromium。手机端完整试玩、Safari 与 Firefox 尚未完成实机验收。</li>
           </ul>
@@ -721,7 +741,7 @@
   <footer>
     <div class="wrap footer-row">
       <span>五机试飞场 · AI + 航空航天科普与互动</span>
-      <span>自动部署自 <code>main</code> · GitHub Pages</span>
+      <span>部署自 <code>gh-pages</code> · GitHub Pages</span>
     </div>
   </footer>
 </body>
