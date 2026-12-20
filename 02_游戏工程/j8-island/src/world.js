@@ -1,5 +1,9 @@
+import {scenery} from './scenery.js';
+import {createTracers} from './tracers.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+export { jet as loadPlane } from './models.js';
+import { addTerrain, slope } from './terrain.js';
+import { createUnits } from './units.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -14,8 +18,6 @@ const block = new THREE.BoxGeometry(1, 1, 1);
 const tetra = new THREE.TetrahedronGeometry(1, 0);
 const rockGeometry = new THREE.IcosahedronGeometry(1, 0);
 const smokeGeometry = new THREE.IcosahedronGeometry(1, 1);
-const helmetGeometry = new THREE.IcosahedronGeometry(.56,0);
-const unitMarkerGeometry = new THREE.OctahedronGeometry(.42,0);
 const deck = 6.85;
 
 function box(group, material, x, y, z, sx, sy, sz) {
@@ -24,22 +26,6 @@ function box(group, material, x, y, z, sx, sy, sz) {
   mesh.scale.set(sx, sy, sz);
   group.add(mesh);
   return mesh;
-}
-
-export async function loadPlane(base64) {
-  const raw = atob(base64);
-  const data = new Uint8Array(raw.length);
-  for (let index = 0; index < raw.length; index++) data[index] = raw.charCodeAt(index);
-  const gltf = await new GLTFLoader().parseAsync(data.buffer, '');
-  const plane = gltf.scene;
-  plane.traverse(object => {
-    if (object.name === 'Gear') object.visible = false;
-    if (object.isMesh) {
-      object.frustumCulled = false;
-      if (object.material) object.material.envMapIntensity = 0.45;
-    }
-  });
-  return plane;
 }
 
 function backdrop(scene) {
@@ -133,79 +119,10 @@ function backdrop(scene) {
   return { sky, oceanUniforms };
 }
 
-function addTerrain(scene) {
-  const positions = [];
-  const colors = [];
-  const sample = (i, j) => {
-    const x = i * 8 + (j % 2) * 4 + 1.6 * Math.sin(i * 11 + j * 7.3);
-    const z = j * 8 + 1.35 * Math.sin(i * 13.3 - j * 9);
-    return [x * MAP_SCALE, terrainHeight(x * MAP_SCALE, z * MAP_SCALE), z * MAP_SCALE];
-  };
-  const grassA = tint(0x617541);
-  const grassB = tint(0x8a8b4b);
-  const grassShade = tint(0x475d38);
-  const sand = tint(0xcbae74);
-  const stone = tint(0x867b62);
-  const baked = tint(0x9a8354);
-  const tri = (a, b, c, noise) => {
-    if (Math.max(a[1], b[1], c[1]) < -2.8) return;
-    const high = (a[1] + b[1] + c[1]) / 3;
-    const tilt = Math.max(a[1], b[1], c[1]) - Math.min(a[1], b[1], c[1]);
-    const x = (a[0] + b[0] + c[0]) / 3;
-    const z = (a[2] + b[2] + c[2]) / 3;
-    const swath = Math.sin(x * 0.025 + Math.sin(z * 0.036) * 1.6) * 0.5 + 0.5;
-    const color = grassA.clone().lerp(grassB, swath * .79);
-    color.lerp(grassShade, clamp((19 - z) / 140, 0, 0.4));
-    color.lerp(stone, clamp((tilt - 1.9) * 0.135 + (high - 45) * .019, 0, .76));
-    color.lerp(baked, clamp((noise - .1) * .32, 0, .2));
-    color.lerp(sand, 1 - smooth(clamp((high - 0.4 + (noise - .5)) / 4, 0, 1)));
-    color.multiplyScalar(.75 + .35 * noise);
-    positions.push(...a, ...b, ...c);
-    colors.push(color.r, color.g, color.b, color.r, color.g, color.b, color.r, color.g, color.b);
-  };
-  const random = seeded(11);
-  for (let j = -57; j < 23; j++) {
-    for (let i = -62; i < 60; i++) {
-      const a = sample(i,j);
-      const b = sample(i + 1,j);
-      const c = sample(i,j + 1);
-      const d = sample(i + 1,j + 1);
-      if (j % 2) {
-        tri(a,c,b,random());
-        tri(b,c,d,random());
-      } else {
-        tri(a,c,d,random());
-        tri(a,d,b,random());
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
-
-  const roadway = [];
-  const meander = (point, side) => route(point, -8 + 8 * Math.sin(point * 14) + side * (2.4 + Math.cos(point * 6) * .5));
-  for (let i = 0; i < 95; i++) {
-    const t = (i - 8) / 86;
-    const n = (i - 7) / 86;
-    const points = [meander(t, -1),meander(n, -1),meander(t, 1),meander(n, 1)];
-    const values = points.map(point => [point.x, ground(point.x,point.z) + 0.27, point.z]);
-    roadway.push(...values[0],...values[2],...values[3],...values[0],...values[3],...values[1]);
-  }
-  const road = new THREE.BufferGeometry();
-  road.setAttribute('position',new THREE.Float32BufferAttribute(roadway,3));
-  road.computeVertexNormals();
-  const roadMaterial = matte(0xa28a58);
-  roadMaterial.side = THREE.DoubleSide;
-  scene.add(new THREE.Mesh(road, roadMaterial));
-}
-
 function addVegetation(scene) {
-  const pale = [0x7b8849,0x9b9d58,0x667941,0x526641,0x738150].map(tint);
+  const pale = [0x515f3d,0x68774f,0x364932,0x40503a,0x536544].map(tint);
   const trunk = new THREE.CylinderGeometry(.16,.29,1,4);
-  const crown = new THREE.ConeGeometry(1,1,5);
+  const crown = rockGeometry.clone().scale(.78,.78,.78);
   const stemMesh = new THREE.InstancedMesh(trunk, matte(0x705746), 620);
   const crownMesh = new THREE.InstancedMesh(crown, matte(0xffffff), 1240);
   const stones = new THREE.InstancedMesh(rockGeometry, matte(0xffffff), 530);
@@ -250,7 +167,22 @@ function addVegetation(scene) {
   crownMesh.count = planted * 2;
   stones.count = rockCount;
   grasses.count = grassCount;
-  scene.add(stones, stemMesh, crownMesh, grasses);
+  const shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
+    transparent:true,opacity:.61,depthWrite:false,color:0x192123,map:radialTexture()
+  }),planted);
+  const normal = V(0,0,1);
+  for (let i=0;i<planted;i++) {
+    stemMesh.getMatrixAt(i,object.matrix);
+    const x=object.matrix.elements[12]+.83, z=object.matrix.elements[14]-.61;
+    object.position.set(x,ground(x,z)+.26,z);
+    object.quaternion.setFromUnitVectors(normal,slope(x,z));
+    object.scale.set(7,7,1);
+    object.updateMatrix();
+    shade.setMatrixAt(i,object.matrix);
+  }
+  const vegetation=[stones,stemMesh,crownMesh,grasses,shade];
+  scene.add(...vegetation);
+  return scenery(vegetation);
 }
 
 function polygon(group, material, outline, y) {
@@ -288,7 +220,23 @@ function addCarrier(scene) {
   const grey = matte(0x344e59);
   grey.side = THREE.DoubleSide;
   carrier.add(new THREE.Mesh(shell,grey));
-  polygon(carrier,matte(0x555f60),outline,deck);
+  const plating=matte(0x535e60);
+  plating.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 deckPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ndeckPos=position.xy;');
+    shader.fragmentShader='varying vec2 deckPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 cell=deckPos/vec2(3.,6.);
+      vec2 seam=abs(fract(cell+.5)-.5);
+      vec2 width=max(fwidth(cell),vec2(.0001));
+      float edge=min(seam.x/width.x,seam.y/width.y);
+      float tone=fract(sin(dot(floor(cell),vec2(43.21,12.73)))*3421.81);
+      float rubber=1.-smoothstep(.0,.68,abs(abs(deckPos.x)-.99));
+      float lane=1.-smoothstep(7.65,7.8,abs(deckPos.x));
+      float fade=1.-smoothstep(.04,.2,max(width.x,width.y));
+      diffuseColor.rgb*=.76+.17*tone+.17*lane-.40*rubber-.26*(1.-smoothstep(.12,1.,edge))*fade;`);
+  };
+  polygon(carrier,plating,outline,deck);
   const white = matte(0xece4c5);
   const amber = matte(0xf1b866);
   const side = matte(0x717f80);
@@ -321,6 +269,34 @@ function addCarrier(scene) {
     const wake = box(carrier, new THREE.MeshBasicMaterial({ color: 0x93d6d3, transparent: true, opacity: .15 + (i % 4) * .033 }),
       (i % 2 === 0 ? -1 : 1) * (11 + i * .9), .08, 77 + i * 4.4, .25 + (i % 3) * .43, .02, 10.5 + i * 1.4);
     wake.rotation.y = (i % 2 === 0 ? -1 : 1) * -.14;
+  }
+  for(const sign of [-1,1]) {
+    box(carrier,grey,sign*3.15,deck+.028,7,.14,.038,93);
+    box(carrier,white,sign*8.1,deck+.05,0,.09,.04,113);
+    for(let j=-4;j<=4;j++) {
+      box(carrier,white,sign*6.95,deck+.055,j*12,.57,.04,.13);
+      box(carrier,grey,sign*11.25,deck+.036,j*11,.62,.05,.35);
+    }
+    for(let i=0;i<9;i++) {
+      const stripe=box(carrier,amber,sign*9.12,deck+.053,16+i*1.26,1.7,.045,.42);
+      stripe.rotation.y=sign*.48;
+    }
+  }
+  for(let j=0;j<7;j++) box(carrier,grey,12.19,deck+6.35,13.35+j*2.05,.18,1.41,.16);
+  for(let j=0;j<4;j++) box(carrier,grey,12.97+j*1.52,deck+6.35,26.1,.16,1.41,.16);
+  for(let j=0;j<3;j++) box(carrier,windows,13.09,deck+3.2,15+j*5,.21,.54,3);
+  box(carrier,grey,15.8,deck+7.98,17,3.74,1.27,4.52);
+  box(carrier,side,15.8,deck+8.82,17,4.1,.42,4.76);
+  for(const x of [14.4,17.6]) box(carrier,grey,x,deck+10.35,17,.1,3.55,.1);
+  box(carrier,grey,15.9,deck+9.52,20.7,3.45,.23,3.04);
+  box(carrier,windows,16.1,deck+14.8,20.8,3.61,1.18,.25);
+  // 甲板标线与舰岛共享同一种方块几何，按材质合批。
+  for (const material of [white,amber,lamp,aqua,side,grey,windows]) {
+    const boxes = carrier.children.filter(m=>m.geometry===block && m.material===material);
+    if(boxes.length<2) continue;
+    const batch = new THREE.InstancedMesh(block,material,boxes.length);
+    boxes.forEach((m,i)=>{m.updateMatrix();batch.setMatrixAt(i,m.matrix);carrier.remove(m)});
+    carrier.add(batch);
   }
   return carrier;
 }
@@ -467,82 +443,6 @@ function aimCross(color) {
   return { group, dark, light };
 }
 
-function unitMaterials(isAlly) {
-  const accent = isAlly ? 0x58d9ff : 0xff503d;
-  const indicator = flat(accent);
-  indicator.toneMapped = false;
-  return { accent, indicator, paint: matte(isAlly ? 0x338faa : 0xbd4433),
-    pale: matte(isAlly ? 0x76bfcc : 0xdf7050),
-    dark: matte(isAlly ? 0x233b46 : 0x553932), skin: matte(0xe8ae83),
-    iron: matte(0x292f31), rubber: matte(0x313739) };
-}
-
-function makeUnit(palette, unit, glowTexture) {
-  const group = new THREE.Group();
-  const { accent, indicator, paint, pale, dark, iron, rubber, skin } = palette;
-  const infantry = unit.kind === 'infantry';
-  let turret, gun, leftLeg, rightLeg;
-  if (infantry) {
-    box(group,paint,0,2.16,.02,1.37,1.31,.76);
-    box(group,pale,0,2.54,-.39,1.21,.48,.30);
-    box(group,dark,0,1.52,.02,1.04,.29,.81);
-    box(group,dark,0,2.13,.55,.88,.92,.40);
-    box(group,skin,0,3.03,-.04,.79,.72,.65);
-    const helmet = new THREE.Mesh(helmetGeometry,dark);
-    helmet.scale.set(1.15,.68,1.15);
-    helmet.position.set(0,3.42,-.02);
-    group.add(helmet);
-    box(group,paint,-.82,2.10,-.22,.38,.83,.37).rotation.x = .55;
-    box(group,paint,.82,2.24,-.24,.38,.81,.35).rotation.x = .83;
-    box(group,iron,.49,2.31,-.83,.22,.20,1.56).rotation.y = -.16;
-    leftLeg = new THREE.Group();
-    rightLeg = new THREE.Group();
-    leftLeg.position.set(-.37,1.61,.04);
-    rightLeg.position.set(.37,1.61,.04);
-    for (const leg of [leftLeg,rightLeg]) {
-      box(leg,paint,0,-.58,0,.49,1.18,.53);
-      box(leg,rubber,0,-1.29,-.14,.53,.45,.77);
-      group.add(leg);
-    }
-  } else {
-    for (const side of [-1,1]) {
-      box(group,rubber,side * 2.14,.74,0,1.19,1.39,6.24);
-      box(group,iron,side * 2.77,.74,0,.14,.69,5.63);
-      for (const z of [-2.30,-1.14,0,1.14,2.30]) {
-        box(group,dark,side * 2.87,.73,z,.13,.68,.69).rotation.x = Math.PI / 4;
-      }
-    }
-    box(group,paint,0,1.28,-.12,4.08,1.5,5.81);
-    box(group,pale,0,1.57,-2.75,3.96,.77,1.12).rotation.x = -.28;
-    turret = new THREE.Group();
-    turret.position.y = 2.32;
-    group.add(turret);
-    box(turret,paint,0,.22,.13,2.95,1.16,3.16);
-    box(turret,pale,0,.83,.15,2.63,.24,2.63);
-    box(turret,iron,0,.95,.63,.93,.16,1.02);
-    gun = new THREE.Group();
-    gun.position.set(0,.34,-1.22);
-    turret.add(gun);
-    box(gun,dark,0,0,-.22,1.02,.57,.68);
-    box(gun,iron,0,.02,-1.75,.35,.37,3.12);
-    box(gun,iron,0,.02,-3.29,.52,.50,.36);
-    if (unit.antiAir) {
-      box(turret,iron,1.05,1.15,.87,.13,1.76,.13);
-      box(turret,indicator,1.05,2.04,.87,.39,.24,.45);
-    }
-  }
-  const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: accent, transparent: true,
-    opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-  dot.scale.set(5,5,1);
-  dot.position.set(0,infantry ? 4.05 : 4.62,0);
-  group.add(dot);
-  const marker = new THREE.Mesh(unitMarkerGeometry,indicator);
-  marker.position.y = dot.position.y;
-  marker.scale.setScalar(infantry ? .81 : 1.14);
-  group.add(marker);
-  return { group, dot, turret, gun, leftLeg, rightLeg };
-}
-
 function makeWarning(scene) {
   const points = new Float32Array(21 * 6);
   const geometry = new LineSegmentsGeometry().setPositions(points);
@@ -632,7 +532,7 @@ function createEffects(scene, glowTexture) {
   const random = seeded(695);
   const particles = [];
   const rings = [];
-  const tracers = [];
+
   const wrecks = [];
   const landingMarks = [];
   const wreckMaterial = matte(0x493c35);
@@ -640,17 +540,25 @@ function createEffects(scene, glowTexture) {
     amber: tint(0xffb238), fire: tint(0xf56820), light: tint(0xffe1a0), pale: tint(0xd1ba9a),
     soot: tint(0x373435), ash: tint(0x786958), enemy: tint(0xffa14f), ally: tint(0x6df4ff), warning: tint(0xff593c),
   };
+  const tracers = createTracers(scene,glowTexture,colors);
   let shake = 0;
   let pendingHit = null;
   function markLanding(event) {
-    const mark = aimCross(event.removed ? 0xffa75a : 0xf3df9b);
+    const mark = aimCross(0xffa75a);
+    const area = __FORMATION__ ? impactOutline(scene,.42,1.25,0xff903c,.76,7) : null;
+    area?.place(event.x,event.z,event.radius,1.5);
     mark.group.position.set(event.x,event.y + 1.35,event.z);
     scene.add(mark.group);
-    landingMarks.push({ ...mark, age: 0 });
+    landingMarks.push({ ...mark, area, age: 0 });
   }
 
   function removeMark(mark) {
     scene.remove(mark.group);
+    if(mark.area) {
+      scene.remove(mark.area.mesh);
+      mark.area.mesh.geometry.dispose();
+      mark.area.mesh.material.dispose();
+    }
     for (const part of mark.group.children) part.geometry.dispose();
     mark.light.dispose();
     mark.dark.dispose();
@@ -676,7 +584,7 @@ function createEffects(scene, glowTexture) {
   function explosion(event, big) {
     const { x,y,z } = event;
     const scale = big ? 1 : .45;
-    const count = big ? 12 : 5;
+    const count = big ? (matchMedia('(pointer: coarse)').matches?7:12) : 5;
     const water = y < .5;
     const ash = water ? tint(0xb9dddc) : colors.ash;
     const smoke = water ? tint(0x9ed4da) : colors.soot;
@@ -704,25 +612,6 @@ function createEffects(scene, glowTexture) {
     }
   }
 
-  function tracer(event) {
-    const geometry = new THREE.BufferGeometry();
-    const values = new Float32Array(6);
-    geometry.setAttribute('position',new THREE.BufferAttribute(values,3).setUsage(THREE.DynamicDrawUsage));
-    const material = new THREE.LineBasicMaterial({ color: colors[event.side], transparent: true,
-      opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending });
-    const mesh = new THREE.Line(geometry,material);
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    const flash = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTexture, color: colors[event.side], transparent: true, opacity: .93,
-      depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
-    flash.scale.set(4.7,4.7,1);
-    scene.add(flash);
-    tracers.push({ mesh, flash, from: V(event.x,event.y,event.z), to: V(event.toX,event.toY,event.toZ),
-      life: event.life, age: 0, a: V(0,0,0), b: V(0,0,0) });
-  }
-
   const remove = (mesh, ownGeometry = false) => {
     scene.remove(mesh);
     mesh.material.dispose();
@@ -732,7 +621,7 @@ function createEffects(scene, glowTexture) {
   return {
     feed(events, player) {
       for (const event of events) {
-        if (event.type === 'tracer') tracer(event);
+        if (event.type === 'tracer') tracers.add(event);
         if (event.type === 'airLaunch') {
           const { fromX, fromY, fromZ } = event.shell;
           particle(null,colors.warning,V(fromX,fromY,fromZ),V(0,6,0),5,4,.24,'flash',.83);
@@ -767,8 +656,21 @@ function createEffects(scene, glowTexture) {
           scene.add(wreck);
           wrecks.push(wreck);
         }
-        if (event.type === 'hurt') shake = Math.max(shake,.94);
+        if (event.type === 'hurt') {
+          shake = Math.max(shake,event.light ? .28 : .94);
+          if (event.light) {
+            particle(null,colors.light,V(event.x,event.y-.4,event.z),V(0,2,0),4,4,.17,'flash',.72);
+            for (let i = 0; i < 3; i++) {
+              particle(tetra,colors.amber,V(event.x,event.y,event.z),V((random()-.5)*17,5,(random()-.5)*13),
+                .45,0,.3,'debris');
+            }
+          }
+        }
       }
+    },
+    damageSmoke(player) {
+      particle(smokeGeometry,colors.soot,V(player.x-player.vx*.085,player.y,player.z-player.vz*.085),
+        V(player.vx*.15,2.4,player.vz*.15),1.55,2.6,.7,'smoke',.36);
     },
     shake() { return shake; },
     takeHit() {
@@ -779,13 +681,10 @@ function createEffects(scene, glowTexture) {
     clear() {
       for (const item of particles) remove(item.mesh);
       for (const item of rings) remove(item.line,true);
-      for (const item of tracers) {
-        remove(item.mesh,true);
-        remove(item.flash);
-      }
+      tracers.clear();
       for (const wreck of wrecks) scene.remove(wreck);
       for (const mark of landingMarks) removeMark(mark);
-      particles.length = rings.length = tracers.length = wrecks.length = 0;
+      particles.length = rings.length = wrecks.length = 0;
       landingMarks.length = 0;
       pendingHit = null;
       shake = 0;
@@ -804,6 +703,7 @@ function createEffects(scene, glowTexture) {
         } else {
           mark.light.opacity = 1 - smooth(clamp((mark.age - .65) / 1.35,0,1));
           mark.dark.opacity = mark.light.opacity;
+          if(mark.area)mark.area.mesh.material.opacity=.76*mark.light.opacity;
         }
       }
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -835,25 +735,7 @@ function createEffects(scene, glowTexture) {
         item.line.material.opacity = .9 * (1-time);
         placeRing(item.line,item.x,item.z,item.radius * Math.sqrt(time) + 1);
       }
-      for (let i = tracers.length - 1; i >= 0; i--) {
-        const item = tracers[i];
-        item.age += dt;
-        if (item.age > item.life) {
-          remove(item.mesh,true);
-          remove(item.flash);
-          tracers.splice(i,1);
-          continue;
-        }
-        const time = item.age / item.life;
-        item.a.lerpVectors(item.from,item.to,Math.max(0,time-.23));
-        item.b.lerpVectors(item.from,item.to,time);
-        const values = item.mesh.geometry.attributes.position;
-        values.setXYZ(0,item.a.x,item.a.y,item.a.z);
-        values.setXYZ(1,item.b.x,item.b.y,item.b.z);
-        values.needsUpdate = true;
-        item.flash.position.copy(item.b);
-        item.flash.material.opacity = .86 * (1 - time * .45);
-      }
+      tracers.update(dt);
     },
   };
 }
@@ -868,16 +750,17 @@ function faceCamera(item, camera, height, size = 1) {
 export function createWorld(canvas, plane) {
   const scene = new THREE.Scene();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(1.65,window.devicePixelRatio));
+  const touch=matchMedia('(pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(touch ? 1.25 : 1.5,window.devicePixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.14;
-  scene.fog = new THREE.FogExp2(0x90b9c6,.00152 / MAP_SCALE);
+  renderer.toneMappingExposure = 1.06;
+  scene.fog = new THREE.FogExp2(0xa3bcc2,.0016 / MAP_SCALE);
   const camera = new THREE.PerspectiveCamera(57,1,.75,1720 * MAP_SCALE);
   const battleCamera = new THREE.PerspectiveCamera(45,1,1.2,1720 * MAP_SCALE);
   const flightLayer = 1;
   camera.layers.enable(flightLayer);
-  const amb = new THREE.HemisphereLight(0xc2e5f7,0x665643,2.28);
+  const amb = new THREE.HemisphereLight(0xc2e5f7,0x665643,1.63);
   const sun = new THREE.DirectionalLight(0xffe4bf,3.06);
   sun.position.set(-288,490,205);
   const rim = new THREE.DirectionalLight(0x81c5ff,.74);
@@ -885,7 +768,7 @@ export function createWorld(canvas, plane) {
   scene.add(amb,sun,rim);
   const { sky, oceanUniforms } = backdrop(scene);
   addTerrain(scene);
-  addVegetation(scene);
+  const cull=addVegetation(scene);
   addCarrier(scene);
   const { flag, banner, red, blue } = addLookout(scene);
   clouds(scene);
@@ -953,6 +836,12 @@ export function createWorld(canvas, plane) {
     box(body,bombSteel,0,-1.88,0,2.7,1.35,.22);
     box(body,bombSteel,0,-1.88,0,.22,1.35,2.7);
     const trail = new THREE.Mesh(bombWake,wakePaint);
+    if(__FORMATION__) {
+      root.add(body,trail);
+      root.traverse(child=>child.layers.set(flightLayer));
+      scene.add(root);
+      return {root,body,trail};
+    }
     const lock = impactOutline(root,.55,1.3,0xff903c,.96,7);
     const cross = aimCross(0xff903c);
     root.add(body,trail,cross.group);
@@ -962,6 +851,7 @@ export function createWorld(canvas, plane) {
   };
   const removeBomb = ({ root,lock,cross }) => {
     scene.remove(root);
+    if(!lock)return;
     lock.mesh.geometry.dispose();
     lock.mesh.material.dispose();
     for (const part of cross.group.children) part.geometry.dispose();
@@ -976,9 +866,7 @@ export function createWorld(canvas, plane) {
   const tailMaterial = new THREE.MeshBasicMaterial({ color: 0xff7451, transparent: true, opacity: .88,
     depthWrite: false, fog: false, toneMapped: false });
   const effects = createEffects(scene,glowTexture);
-  const modelEnemies = new Map();
-  const modelFriends = new Map();
-  const friendlyPaint = unitMaterials(true), enemyPaint = unitMaterials(false);
+  const troops = createUnits(scene,glowTexture,makeWarning,paintWarning);
   const inFlightBombs = new Map();
   const inFlightShells = new Map();
   const liveShells = new Set();
@@ -993,75 +881,12 @@ export function createWorld(canvas, plane) {
   let chaseYaw = 0;
   let chasePitch = 0;
   let battle = null, battleView = null;
-  let viewportWidth, viewportHeight, currentMode;
+  let viewportWidth, viewportHeight, currentMode, smokeAt=0;
 
   const clearModels = (models) => {
     for (const model of models.values()) scene.remove(model);
     models.clear();
   };
-  const clearUnits = (models) => {
-    for (const model of models.values()) {
-      scene.remove(model.group);
-      model.dot.material.dispose();
-      if (model.warning) {
-        const { line, lock, pointer, geometry } = model.warning;
-        scene.remove(line,lock,pointer);
-        geometry.dispose();
-        pointer.geometry.dispose();
-        pointer.material.dispose();
-        for (const beam of line.children) beam.material.dispose();
-        for (const segment of [lock.children[0],lock.children[4]]) {
-          segment.geometry.dispose();
-          segment.material.dispose();
-        }
-      }
-    }
-    models.clear();
-  };
-  const syncUnits = (units, models, palette, animation, activeFlight) => {
-    for (const unit of units) {
-      let model = models.get(unit.id);
-      if (!model) {
-        model = makeUnit(palette,unit,glowTexture);
-        scene.add(model.group);
-        models.set(unit.id,model);
-      }
-      model.group.visible = unit.alive;
-      const charging = activeFlight && unit.alive && unit.antiAir && unit.lock && unit.airCharge > 0;
-      if (charging && !model.warning) model.warning = makeWarning(scene);
-      if (model.warning) model.warning.line.visible = model.warning.lock.visible = model.warning.pointer.visible = !!charging;
-      if (unit.alive) {
-        const movement = Math.hypot(unit.x - model.group.position.x,unit.z - model.group.position.z);
-        model.group.position.set(unit.x,ground(unit.x,unit.z)+.17,unit.z);
-        model.group.rotation.y = -unit.yaw;
-        if (model.leftLeg) {
-          const stride = Math.sin(animation * 13 + unit.id) * (movement > .009 ? .51 : .07);
-          model.leftLeg.rotation.x = stride;
-          model.rightLeg.rotation.x = -stride;
-        }
-        if (charging) {
-          const charge = clamp(1 - unit.airCharge / 1.5,0,1);
-          const pulse = .5 + .5 * Math.sin(animation * (14 + charge * 11));
-          const dx = unit.lock.x - unit.x, dz = unit.lock.z - unit.z;
-          model.turret.rotation.y = -Math.atan2(dx,-dz) + unit.yaw;
-          model.gun.rotation.x = clamp(Math.atan2(unit.lock.y - model.group.position.y,Math.hypot(dx,dz)),0,1.25);
-          model.dot.material.color.setHex(0xff2811);
-          model.dot.material.opacity = .52 + pulse * .42;
-          model.dot.scale.setScalar(5.2 + pulse * 5.4);
-          paintWarning(model.warning,unit,camera,viewportWidth,viewportHeight,animation,charge);
-        } else {
-          if (model.turret) {
-            model.turret.rotation.y = 0;
-            model.gun.rotation.x = 0;
-          }
-          model.dot.material.color.setHex(palette.accent);
-          model.dot.material.opacity = .45;
-          model.dot.scale.set(5,5,1);
-        }
-      }
-    }
-  };
-
   function syncShells(shells) {
     liveShells.clear();
     for (const shell of shells) {
@@ -1146,11 +971,11 @@ export function createWorld(canvas, plane) {
         battle.until = Math.min(battle.started + 5.3,hit.at + 3.5);
       }
     }
-    if (!battle || now >= battle.until || viewportWidth < 720 || viewportHeight < 540) return;
+    if (!battle || now >= battle.until || viewportWidth < 960 || viewportHeight < 620 || touch) return;
     const width = Math.round(clamp(viewportWidth * .24,225,346));
     const height = Math.round(width * .57);
-    const x = 30;
-    const bottom = 154;
+    const x = Math.round(Math.min(36,viewportWidth*.025));
+    const bottom = Math.round(Math.min(210,viewportHeight*.235));
     battleView = { x, y: viewportHeight - height - bottom, width, height, count: battle.count, advancing: game.lastFront > 0 };
     battleCamera.aspect = width / height;
     battleCamera.updateProjectionMatrix();
@@ -1159,6 +984,8 @@ export function createWorld(canvas, plane) {
     renderer.setScissor(x,bottom,width,height);
     renderer.setScissorTest(true);
     effects.projectMarks(battleCamera,height);
+    battleCamera.updateMatrixWorld();
+    cull(battleCamera);
     renderer.render(scene,battleCamera);
     renderer.setScissorTest(false);
     renderer.setViewport(0,0,viewportWidth,viewportHeight);
@@ -1173,7 +1000,9 @@ export function createWorld(canvas, plane) {
       planePivot.rotation.y = -.42;
       aircraft.rotation.set(.06 + glide*.018,0,.105 + glide*.02);
       eye.set(19 + glide * 2.5,11.8,26 + glide*2).add(planePivot.position);
-      nextLook.set(-12,-2,-2).add(planePivot.position);
+      const portrait=camera.aspect<.95;
+      nextLook.set(portrait?-1:-12,portrait?-11:-2,-2).add(planePivot.position);
+      if(portrait) eye.set(21,14,31).multiplyScalar(Math.max(1,.49/camera.aspect)).add(planePivot.position);
       camera.fov = viewportWidth < 730 ? 67 : 53;
     } else if (game.mode === 'observe' || game.mode === 'result') {
       const center = route(clamp(game.front + .084,.16,1.01));
@@ -1269,8 +1098,7 @@ export function createWorld(canvas, plane) {
     }
     oceanUniforms.clock.value = animation;
 
-    syncUnits(game.enemies,modelEnemies,enemyPaint,animation,game.mode === 'flight');
-    syncUnits(game.allies,modelFriends,friendlyPaint,animation,false);
+    troops.update(game,camera,target,viewportWidth,viewportHeight,animation);
     syncShells(game.shells);
     const summitCaptured = game.result?.victory === true;
     banner.material = summitCaptured ? blue : red;
@@ -1324,6 +1152,7 @@ export function createWorld(canvas, plane) {
       trail.position.copy(body.position).addScaledVector(bombDirection,-.5);
       trail.scale.y = bombDirection.length();
       trail.quaternion.setFromUnitVectors(axisUp,bombDirection.normalize());
+      if(!cross)continue;
       cross.group.position.set(bomb.x,bomb.height + 1.35,bomb.z);
       faceCamera(cross.group,camera,viewportHeight,.78);
       lock.place(bomb.x,bomb.z,bomb.radius,cross.group.scale.x * 4);
@@ -1334,8 +1163,13 @@ export function createWorld(canvas, plane) {
         inFlightBombs.delete(id);
       }
     }
+    if (game.mode === 'flight' && !player.dead && player.life <= 70 && dt > 0 && animation >= smokeAt) {
+      effects.damageSmoke(player);
+      smokeAt = animation + (player.life < 35 ? .085 : .16);
+    }
     effects.update(dt);
     effects.projectMarks(camera,viewportHeight);
+    cull(camera);
     renderer.render(scene,camera);
     renderBattle(game);
     return aimInfo;
@@ -1343,13 +1177,13 @@ export function createWorld(canvas, plane) {
   return {
     render,
     effects,
+    get markers() { return troops.markers; },
     get battleView() { return battleView; },
     reset() {
       currentMode = undefined;
       battle = battleView = null;
       effects.clear();
-      clearUnits(modelEnemies);
-      clearUnits(modelFriends);
+      troops.reset();
       for (const model of inFlightBombs.values()) removeBomb(model);
       inFlightBombs.clear();
       clearModels(inFlightShells);

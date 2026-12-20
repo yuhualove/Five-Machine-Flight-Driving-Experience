@@ -1,3 +1,5 @@
+import { initBattle, updateBattle } from './battle.js';
+
 export const MAP_SCALE = 1.7;
 export const HOME = { x: -144 * MAP_SCALE, z: 294 * MAP_SCALE, radius: 83 * MAP_SCALE };
 export const LIMIT = 710 * MAP_SCALE;
@@ -10,15 +12,13 @@ export const LAUNCH_TIME = 2.7;
 
 const DEPARTURE_RADIUS = HOME.radius + 62 * MAP_SCALE;
 const OPENING_FRONT = 0.225;
-const ADVANCE_DEADLINE = 45;
-const RETREAT_WARNING = 12;
-const WIN_FRONT = 1.014;
-const SUMMIT_RADIUS = 24 * MAP_SCALE;
 const CRUISE_SPEED = 94;
 const MINIMUM_SPEED = 61;
 const MAXIMUM_SPEED = 127;
 const BANK_LIMIT = 0.67;
 const TAU = 2 * Math.PI;
+export const BLAST_RADIUS = 20;
+const BLAST_DAMAGE = 126;
 const AIR_CHARGE_TIME = 1.5;
 const AIR_FLIGHT_TIME = 0.9;
 const AIR_HIT_RADIUS = 13;
@@ -90,14 +90,14 @@ export function route(progress, offset = 0) {
 
 export function createGame(seed = 771) {
   const game = {
-    mode: 'title', time: 0, random: seeded(seed), front: OPENING_FRONT,
+    mode: 'title', time: 0, random: seeded(seed), tacticsRandom: seeded(seed ^ 0x92442a9), bombRandom: seeded(seed ^ 0x6d2b79f5), front: OPENING_FRONT,
     player: {
       x: HOME.x, z: 357 * MAP_SCALE, y: 8.2, yaw: 0, bank: 0, pitch: 0, speed: 0,
       vx: 0, vz: 0, vertical: 0, life: 100, fuel: SORTIE_FUEL, ammo: CAPACITY,
-      dead: false, departed: false, edgeLimited: false, homeNudge: 0, launch: 0, cooldown: 0,
+      dead: false, departed: false, edgeLimited: false, homeNudge: 0, launch: 0, cooldown: 0, lastLightHit: -1,
     },
     enemies: [], allies: [], bombs: [], shells: [], events: [], shotsFired: 0, removed: 0,
-    wave: 0, waveAt: 22, sorties: 1, result: null, momentum: 0, nextId: 0, nextShellId: 0,
+    wave: 0, sorties: 1, result: null, momentum: 0, nextId: 0, nextShellId: 0,
     lastAttack: 0, lastFront: 0, lastAdvance: 0, advanceMark: OPENING_FRONT,
     retreatRemaining: null,
   };
@@ -108,9 +108,9 @@ export function createGame(seed = 771) {
     const kind = index % 9 === 3 ? 'tank' : 'infantry';
     game.allies.push({ id: index, x: 0, z: 0, yaw: 0, lane: (index % 7 - 3) * 13,
       offset: Math.floor(index / 7) * 0.048, fireAt: 0.7 + game.random() * 3,
-      alive: true, kind, hp: kind === 'tank' ? 124 : 54 });
+      alive: true, kind, hp: kind === 'tank' ? 124 : 54, maxHp: kind === 'tank' ? 124 : 54 });
   }
-  updateAllies(game, 0);
+  initBattle(game);
   return game;
 }
 
@@ -122,8 +122,8 @@ function addEnemy(game, progress, lane, kind = 'infantry', antiAir = false) {
   }
   game.enemies.push({
     id: game.nextId++, x: point.x, z: point.z, yaw: Math.atan2(-0.79, -0.6),
-    progress, lane, alive: true, kind, hp: kind === 'tank' ? 108 : 48,
-    fireAt: 1 + game.random() * 3, antiAir, airAt: 0, airCharge: 0, lock: null,
+    progress, lane, alive: true, kind, hp: kind === 'tank' ? 108 : 48, maxHp: kind === 'tank' ? 108 : 48,
+    fireAt: 1 + game.random() * 3, antiAir, airAt: 0, airCharge: 0, lock: null, burstUntil: 0, burstReady: 0, nextBurstShot: 0,
   });
 }
 
@@ -148,18 +148,22 @@ export function bombTarget(player) {
   x = player.x + directionX * travelPerSecond * fall;
   z = player.z + directionZ * travelPerSecond * fall;
   const clearance = player.y - ground(x, z);
-  return { x, z, fall, radius: mix(16, 49, clamp((clearance - 12) / 106, 0, 1)) };
+  return { x, z, fall, radius: mix(3, 55, clamp((clearance - 12) / 135, 0, 1)) };
 }
 
 export function shoot(game) {
   const player = game.player;
   if (game.mode !== 'flight' || player.dead || player.launch < LAUNCH_TIME ||
     player.cooldown > 0 || player.ammo <= 0) return false;
-  const { x, z, fall, radius } = bombTarget(player);
+  const aim = bombTarget(player);
+  const angle = game.bombRandom() * TAU;
+  const offset = Math.sqrt(game.bombRandom()) * aim.radius;
+  const x = aim.x + Math.cos(angle) * offset;
+  const z = aim.z + Math.sin(angle) * offset;
   const height = ground(x, z);
   const bomb = {
     id: ++game.shotsFired, x, z, height, startX: player.x, startZ: player.z,
-    startY: player.y - 2, fall, age: 0, radius,
+    startY: player.y - 2, fall: aim.fall, age: 0, radius: BLAST_RADIUS, aim,
   };
   game.bombs.push(bomb);
   game.events.push({ type: 'release', bomb });
@@ -170,17 +174,25 @@ export function shoot(game) {
 
 function explode(game, bomb) {
   let removed = 0;
+  let wounded = 0;
   let support = 0;
   for (const enemy of game.enemies) {
-    if (enemy.alive && distance(enemy.x, enemy.z, bomb.x, bomb.z) <= bomb.radius) {
+    if (!enemy.alive) continue;
+    const gap = distance(enemy.x, enemy.z, bomb.x, bomb.z);
+    if (gap > BLAST_RADIUS) continue;
+    enemy.hp -= BLAST_DAMAGE * mix(1, .18, gap / BLAST_RADIUS);
+    if (enemy.hp <= 0) {
       destroyUnit(game, enemy, 'enemy');
       removed++;
       support += Math.abs(enemy.progress - game.front) < 0.24 ? 0.22 : 0.11;
+    } else {
+      wounded++;
+      support += .035;
     }
   }
   game.removed += removed;
   game.momentum = Math.min(game.momentum + support, 0.86);
-  game.events.push({ type: 'impact', x: bomb.x, z: bomb.z, y: bomb.height, removed, radius: bomb.radius });
+  game.events.push({ type: 'impact', x: bomb.x, z: bomb.z, y: bomb.height, removed, wounded, radius: BLAST_RADIUS });
 }
 
 function destroyUnit(game, unit, side) {
@@ -269,24 +281,48 @@ function fly(game, input, dt) {
   }
 }
 
-function updateAllies(game, dt) {
-  for (const ally of game.allies) {
-    if (!ally.alive) continue;
-    const allyProgress = game.front - 0.032 - ally.offset;
-    const offset = ally.lane + Math.sin(game.time * 1.5 + ally.id * 1.1) * 2.4;
-    const dodge = (ally.id % 5 - 2) * 0.004;
-    const target = route(allyProgress + dodge, offset);
-    const easing = dt === 0 ? 1 : Math.min(1, 1.8 * dt);
-    ally.x = mix(ally.x, target.x, easing);
-    ally.z = mix(ally.z, target.z, easing);
-    const head = route(allyProgress + 0.06, offset);
-    ally.yaw = course(ally.x, ally.z, head.x, head.z);
+function lightFire(game, unit) {
+  const { player, time } = game;
+  if (player.dead || player.launch < LAUNCH_TIME) return false;
+  const tank = unit.kind === 'tank';
+  const y = ground(unit.x, unit.z) + (tank ? 3.4 : 2);
+  const height = player.y - y;
+  const range = distance(unit.x, unit.z, player.x, player.z);
+  const inRange = height > 0 && height < (tank ? 35 : 25) && range < (tank ? 95 : 72);
+  if (unit.burstUntil <= time) {
+    if (!inRange || time < unit.burstReady) return false;
+    unit.burstUntil = time + .85;
+    unit.burstReady = time + 3.5 + game.random() * 1.6;
+    unit.nextBurstShot = time;
   }
+  if (!inRange || time < unit.nextBurstShot) return true;
+  unit.nextBurstShot = time + (tank ? .29 : .23);
+  const hitChance = clamp(.42 - range * .0021 - height * .005, .1, .42);
+  const hit = game.random() < hitChance && time - player.lastLightHit > .34;
+  game.events.push({
+    type: 'tracer', side: 'enemy', antiAir: true, x: unit.x, y, z: unit.z,
+    toX: player.x + (hit ? 0 : (game.random() - .5) * 15),
+    toY: player.y + (hit ? 0 : (game.random() - .5) * 11),
+    toZ: player.z + (hit ? 0 : (game.random() - .5) * 15), life: .27,
+  });
+  if (hit) {
+    player.lastLightHit = time;
+    damagePlayer(game, tank ? 3 : 2, true);
+  }
+  return true;
+}
+
+function damagePlayer(game, damage, light = false) {
+  const { player } = game;
+  player.life = Math.max(0, player.life - damage);
+  game.lastAttack = game.time;
+  game.events.push({ type: 'hurt', damage, light, x: player.x, y: player.y, z: player.z });
+  if (player.life === 0) die(game, '机体受损坠毁');
 }
 
 function aimAtPlayer(game, enemy, dt) {
   const player = game.player;
-  if (!enemy.antiAir) return false;
+  if (!enemy.antiAir) return lightFire(game, enemy);
   const fromY = ground(enemy.x, enemy.z) + 3.4;
   if (enemy.airCharge > 0) {
     enemy.airCharge = Math.max(0, enemy.airCharge - dt);
@@ -304,7 +340,7 @@ function aimAtPlayer(game, enemy, dt) {
     return true;
   }
   if (player.dead || player.launch < LAUNCH_TIME || game.time < enemy.airAt ||
-      player.y - fromY > 115 || distance(enemy.x, enemy.z, player.x, player.z) > 107 * MAP_SCALE) return false;
+      player.y - fromY > 115 || distance(enemy.x, enemy.z, player.x, player.z) > 107 * MAP_SCALE) return lightFire(game, enemy);
   enemy.airCharge = AIR_CHARGE_TIME;
   // Freeze one intercept point at warning time. Any later manoeuvre can evade it.
   const lead = AIR_CHARGE_TIME + AIR_FLIGHT_TIME;
@@ -324,12 +360,7 @@ function updateShells(game, dt) {
     if (fraction < 1) continue;
     const hit = !player.dead && Math.hypot(player.x - shell.x, player.y - shell.y, player.z - shell.z) <= AIR_HIT_RADIUS;
     game.events.push({ type: 'airImpact', x: shell.x, y: shell.y, z: shell.z, hit });
-    if (hit) {
-      player.life = Math.max(0, player.life - 16);
-      game.lastAttack = game.time;
-      game.events.push({ type: 'hurt' });
-      if (player.life === 0) die(game, '机体受损坠毁');
-    }
+    if (hit) damagePlayer(game, 16);
   }
   game.shells = game.shells.filter(shell => shell.age < shell.flight);
 }
@@ -366,59 +397,6 @@ function groundFire(game, shooter, opponents, side) {
   if (target.hp <= 0) destroyUnit(game, target, enemySide ? 'ally' : 'enemy');
 }
 
-function battle(game, dt) {
-  const player = game.player;
-  game.momentum = Math.max(0, game.momentum - dt * 0.018);
-  let pressure = 0;
-  for (const enemy of game.enemies) {
-    if (!enemy.alive) continue;
-    if (aimAtPlayer(game, enemy, dt)) continue;
-    groundFire(game, enemy, game.allies, 'enemy');
-    if (enemy.progress < game.front + 0.18 && enemy.progress > game.front - 0.085) {
-      const flankWeight = Math.abs(enemy.lane) > 61 ? 0.42 : 1;
-      pressure += (enemy.kind === 'tank' ? 1.65 : 1) * flankWeight;
-    }
-  }
-
-  let livingAllies = 0;
-  for (const ally of game.allies) {
-    if (!ally.alive) continue;
-    livingAllies++;
-    groundFire(game, ally, game.enemies, 'ally');
-  }
-  const neglect = game.time > 31 && game.removed === 0 ? 0.013 : 0;
-  const rate = clamp(0.014 + livingAllies * 0.00031 - pressure * 0.0048 + game.momentum * 0.031 - neglect,
-    -0.012, 0.044);
-  const previousFront = game.front;
-  const contestedSummit = game.enemies.some(enemy => enemy.alive &&
-    distance(enemy.x, enemy.z, SUMMIT.x, SUMMIT.z) < SUMMIT_RADIUS);
-  game.front = clamp(game.front + rate * dt, 0, contestedSummit ? 0.985 : 1.045);
-  game.lastFront = (game.front - previousFront) / dt;
-  if (game.front > game.advanceMark + 0.035) {
-    game.advanceMark = game.front;
-    game.lastAdvance = game.time;
-  }
-  updateAllies(game, dt);
-
-  if (game.time >= game.waveAt && game.wave < 3) {
-    game.wave++;
-    game.waveAt += 22;
-    const from = clamp(game.front + 0.19, 0.46, 0.99);
-    for (const lane of [-43, 15, 57]) addEnemy(game, from + game.random() * 0.045, lane);
-    game.events.push({ type: 'wave' });
-  }
-
-  const victory = game.front >= WIN_FRONT && game.allies.some(ally => ally.alive &&
-    distance(ally.x, ally.z, SUMMIT.x, SUMMIT.z) < SUMMIT_RADIUS);
-  const advanceTimeLeft = Math.max(0, ADVANCE_DEADLINE - (game.time - game.lastAdvance));
-  game.retreatRemaining = advanceTimeLeft <= RETREAT_WARNING ? advanceTimeLeft : null;
-  if (victory || livingAllies === 0 || game.front <= 0.015 || advanceTimeLeft === 0) {
-    game.result = { victory, alive: !player.dead, time: game.time, removed: game.removed, sorties: game.sorties };
-    game.mode = 'result';
-    game.events.push({ type: 'result', victory });
-  }
-}
-
 export function step(game, input, dt) {
   if (game.mode !== 'flight' && game.mode !== 'observe') return;
   game.time += dt;
@@ -429,5 +407,5 @@ export function step(game, input, dt) {
   }
   game.bombs = game.bombs.filter(bomb => bomb.age < bomb.fall);
   updateShells(game, dt);
-  battle(game, dt);
+  updateBattle(game, dt, { aimAtPlayer, groundFire });
 }

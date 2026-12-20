@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { bombTarget } from '../src/sim.js';
+import { BLAST_RADIUS, bombTarget, distance } from '../src/sim.js';
 import { createPilot, FIRST_DROP_AT, PILOT_KEYS, PILOT_TICK } from './pilot-input.js';
 
 const project = fileURLToPath(new URL('../',import.meta.url));
@@ -83,18 +83,20 @@ try {
   assert.equal(approach.mode,'flight');
   assert.equal(await page.locator('#aim-text').isVisible(),true);
   if (process.env.J8_CAPTURE === '1') await capture('02_飞行.png');
-  await hold(PILOT_KEYS.fire,0.1,true);
+  await hold(PILOT_KEYS.fire,0.55,true);
   const launched = await read();
-  assert.equal(launched.player.ammo,11);
-  const { x, z, radius, fall } = bombTarget(approach.player);
+  assert.equal(launched.player.ammo,10);
+  const aim = bombTarget(approach.player);
   const [bomb] = launched.bombs;
-  assert.deepEqual([bomb.x,bomb.z,bomb.radius],[x,z,radius]);
+  assert.deepEqual(bomb.aim,aim);
+  assert.ok(distance(bomb.x,bomb.z,aim.x,aim.z) <= aim.radius);
+  assert.equal(bomb.radius,BLAST_RADIUS);
   assert.deepEqual([bomb.startX,bomb.startY,bomb.startZ],
     [approach.player.x,approach.player.y-2,approach.player.z]);
-  await advance(fall,true);
+  await advance(aim.fall,true);
   assert.ok((await read()).removed > 0);
-  await page.locator('#toast.on').waitFor();
-  assert.match(await page.locator('#toast').innerText(),/命中/);
+  await page.locator('#battle-view').waitFor();
+  assert.match(await page.locator('#battle-view-hit').innerText(),/压制 [1-9]/);
   if (process.env.J8_CAPTURE === '1') await capture('03_投放.png');
   await hold(PILOT_KEYS.dive,3,true);
   assert.equal((await read()).mode,'observe');
