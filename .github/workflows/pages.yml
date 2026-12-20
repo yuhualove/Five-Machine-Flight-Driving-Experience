@@ -1,0 +1,80 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Assemble static site
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _site/games _site/media _site/downloads
+          cp -R site/. _site/
+          cp "03_试玩包/歼8海岛战役-第八轮.html" "_site/games/j8-round8.html"
+          cp "03_试玩包/歼8海岛战役-第八轮-提案同款.html" "_site/games/j8-round8-classic.html"
+          cp "03_试玩包/歼8海岛战役.html" "_site/games/j8-round6.html"
+          cp "03_试玩包/试玩_Web_B_lite.zip" "_site/downloads/five-flight-b-lite.zip"
+          cp "04_截图/j8-island-round8.jpg" "_site/media/j8-island-round8.jpg"
+          cp "04_截图/upgrade_godot_hangar.png" "_site/media/five-flight-hangar.png"
+          cp "04_截图/upgrade_island_title.png" "_site/media/island-title.png"
+          cp "04_截图/upgrade_island_gallery_j8.png" "_site/media/island-gallery-j8.png"
+          python3 - <<'PY'
+          from pathlib import Path
+          for page in Path("_site/games").glob("*.html"):
+              text = page.read_text(encoding="utf-8")
+              if 'rel="icon"' not in text:
+                  text = text.replace(
+                      "<head>",
+                      '<head>\n  <link rel="icon" href="../favicon.svg" type="image/svg+xml">',
+                      1,
+                  )
+                  page.write_text(text, encoding="utf-8")
+          PY
+          rm -rf _b_lite
+          mkdir -p _b_lite
+          unzip -q "03_试玩包/试玩_Web_B_lite.zip" -d _b_lite
+          test -f "_b_lite/web/index.html"
+          test -f "_b_lite/web/index.pck"
+          test -f "_b_lite/web/index.wasm"
+          cp -R _b_lite/web "_site/games/b-lite"
+          touch "_site/.nojekyll"
+          find _site -maxdepth 3 -type f -printf '%p %s bytes\n' | sort
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

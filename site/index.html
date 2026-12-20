@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="《五机试飞场》在线试玩入口，包含歼-8E 海岛战役第八轮正式版、提案同款、第六轮升级版与五机科普 B-lite。">
+  <title>五机试飞场 · 在线试玩</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #06111d;
+      --bg-soft: #0b1c2c;
+      --panel: rgba(13, 31, 48, 0.88);
+      --panel-strong: #10283c;
+      --line: rgba(137, 188, 218, 0.2);
+      --text: #f4f8fb;
+      --muted: #a9bdcc;
+      --cyan: #5ed5d1;
+      --amber: #f0b24b;
+      --red: #ef6b62;
+      --shadow: 0 24px 70px rgba(0, 0, 0, 0.34);
+      --radius: 24px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 15% 12%, rgba(94, 213, 209, 0.16), transparent 28rem),
+        radial-gradient(circle at 88% 8%, rgba(240, 178, 75, 0.15), transparent 25rem),
+        linear-gradient(180deg, #071522 0%, var(--bg) 48%, #050d16 100%);
+      line-height: 1.7;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+    }
+
+    .wrap {
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid rgba(137, 188, 218, 0.14);
+      background: rgba(5, 15, 25, 0.84);
+      backdrop-filter: blur(18px);
+    }
+
+    .topbar-inner {
+      min-height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      color: #08131d;
+      background: linear-gradient(145deg, #ffd477, var(--amber));
+      box-shadow: 0 8px 24px rgba(240, 178, 75, 0.28);
+    }
+
+    .brand-mark svg {
+      width: 25px;
+      height: 25px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.92rem;
+    }
+
+    .top-link {
+      padding: 8px 12px;
+      color: var(--muted);
+      border-radius: 10px;
+      transition: color 160ms ease, background 160ms ease;
+    }
+
+    .top-link:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .hero {
+      padding: 72px 0 54px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.04fr) minmax(320px, 0.96fr);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0 0 18px;
+      padding: 7px 12px;
+      color: var(--cyan);
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      border: 1px solid rgba(94, 213, 209, 0.28);
+      border-radius: 999px;
+      background: rgba(94, 213, 209, 0.08);
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 14px var(--cyan);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2.35rem, 4.1vw, 3.9rem);
+      line-height: 1.08;
+      letter-spacing: -0.045em;
+    }
+
+    h1 span {
+      color: var(--amber);
+    }
+
+    .lead {
+      max-width: 39rem;
+      margin: 24px 0 0;
+      color: var(--muted);
+      font-size: clamp(1rem, 1.7vw, 1.15rem);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 30px;
+    }
+
+    .button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 0 20px;
+      font-weight: 800;
+      border: 1px solid transparent;
+      border-radius: 13px;
+      transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, background 160ms ease;
+    }
+
+    .button:hover {
+      transform: translateY(-2px);
+    }
+
+    .button-primary {
+      color: #07131c;
+      background: linear-gradient(135deg, #ffd77f, var(--amber));
+      box-shadow: 0 14px 34px rgba(240, 178, 75, 0.22);
+    }
+
+    .button-primary:hover {
+      box-shadow: 0 18px 40px rgba(240, 178, 75, 0.32);
+    }
+
+    .button-secondary {
+      color: var(--text);
+      border-color: rgba(137, 188, 218, 0.28);
+      background: rgba(255, 255, 255, 0.045);
+    }
+
+    .button-secondary:hover {
+      border-color: rgba(94, 213, 209, 0.5);
+      background: rgba(94, 213, 209, 0.09);
+    }
+
+    .quick-facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px 28px;
+      margin-top: 34px;
+      padding-top: 26px;
+      border-top: 1px solid var(--line);
+    }
+
+    .fact strong {
+      display: block;
+      font-size: 1.22rem;
+      line-height: 1.2;
+    }
+
+    .fact span {
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .hero-visual {
+      position: relative;
+      padding: 12px;
+      border: 1px solid rgba(137, 188, 218, 0.24);
+      border-radius: 28px;
+      background: linear-gradient(155deg, rgba(22, 51, 74, 0.9), rgba(7, 22, 35, 0.92));
+      box-shadow: var(--shadow);
+      transform: perspective(1200px) rotateY(-2deg);
+    }
+
+    .hero-visual::after {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      pointer-events: none;
+      border-radius: 18px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .hero-visual img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      border-radius: 18px;
+    }
+
+    .hero-caption {
+      position: absolute;
+      right: 26px;
+      bottom: 26px;
+      left: 26px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 15px;
+      background: rgba(4, 14, 24, 0.76);
+      backdrop-filter: blur(12px);
+    }
+
+    .hero-caption strong {
+      display: block;
+      font-size: 1rem;
+    }
+
+    .hero-caption small {
+      color: var(--muted);
+    }
+
+    .status-chip {
+      flex: none;
+      padding: 4px 9px;
+      color: var(--cyan);
+      font-size: 0.74rem;
+      font-weight: 800;
+      border: 1px solid rgba(94, 213, 209, 0.3);
+      border-radius: 999px;
+      background: rgba(94, 213, 209, 0.1);
+    }
+
+    section {
+      padding: 42px 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: clamp(1.7rem, 3vw, 2.45rem);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+
+    .section-head p {
+      max-width: 38rem;
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .game-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .game-card {
+      position: relative;
+      display: flex;
+      min-height: 330px;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(150deg, rgba(17, 42, 62, 0.92), rgba(8, 23, 37, 0.94));
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.2);
+      transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .game-card:hover {
+      transform: translateY(-5px);
+      border-color: rgba(94, 213, 209, 0.42);
+      box-shadow: 0 24px 58px rgba(0, 0, 0, 0.32);
+    }
+
+    .game-card.featured {
+      border-color: rgba(240, 178, 75, 0.38);
+      background:
+        linear-gradient(180deg, rgba(8, 24, 38, 0.08), rgba(8, 23, 37, 0.94) 64%),
+        url("./media/j8-island-round8.jpg") center / cover;
+    }
+
+    .game-card.godot {
+      background:
+        linear-gradient(180deg, rgba(8, 24, 38, 0.14), rgba(8, 23, 37, 0.95) 66%),
+        url("./media/five-flight-hangar.png") center / cover;
+    }
+
+    .game-card.classic {
+      background:
+        linear-gradient(180deg, rgba(8, 24, 38, 0.12), rgba(8, 23, 37, 0.94) 68%),
+        url("./media/island-gallery-j8.png") center / cover;
+    }
+
+    .game-card.round6 {
+      background:
+        linear-gradient(180deg, rgba(8, 24, 38, 0.12), rgba(8, 23, 37, 0.94) 68%),
+        url("./media/island-title.png") center / cover;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      padding: 5px 9px;
+      color: #dbeaf3;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      background: rgba(4, 14, 24, 0.64);
+      backdrop-filter: blur(8px);
+    }
+
+    .badge.amber {
+      color: #ffdc92;
+      border-color: rgba(240, 178, 75, 0.4);
+    }
+
+    .badge.cyan {
+      color: #9ce8e5;
+      border-color: rgba(94, 213, 209, 0.38);
+    }
+
+    .game-card h3 {
+      margin: auto 0 8px;
+      padding-top: 72px;
+      font-size: 1.55rem;
+      line-height: 1.25;
+    }
+
+    .game-card p {
+      max-width: 35rem;
+      margin: 0;
+      color: #b9cbd8;
+      font-size: 0.96rem;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(137, 188, 218, 0.16);
+    }
+
+    .card-meta {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .card-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--amber);
+      font-weight: 800;
+    }
+
+    .card-link::after {
+      content: "→";
+      transition: transform 160ms ease;
+    }
+
+    .game-card:hover .card-link::after {
+      transform: translateX(4px);
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 20px;
+    }
+
+    .info-panel {
+      padding: 26px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+
+    .info-panel h3 {
+      margin: 0 0 14px;
+      font-size: 1.15rem;
+    }
+
+    .check-list {
+      display: grid;
+      gap: 11px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .check-list li {
+      position: relative;
+      padding-left: 25px;
+      color: #c2d2de;
+      font-size: 0.94rem;
+    }
+
+    .check-list li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--cyan);
+      font-weight: 900;
+    }
+
+    .download-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .download-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .fine-print {
+      margin: 0;
+      color: #8fa7b8;
+      font-size: 0.82rem;
+    }
+
+    footer {
+      padding: 42px 0 56px;
+      color: #8198a9;
+      font-size: 0.85rem;
+      border-top: 1px solid rgba(137, 188, 218, 0.12);
+    }
+
+    .footer-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    @media (max-width: 860px) {
+      .hero {
+        padding-top: 42px;
+      }
+
+      .hero-grid,
+      .info-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-visual {
+        transform: none;
+      }
+
+      .section-head {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .wrap {
+        width: min(100% - 24px, 1180px);
+      }
+
+      .top-link {
+        display: none;
+      }
+
+      .game-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-caption {
+        position: static;
+        margin: 10px 4px 2px;
+      }
+
+      .footer-row {
+        flex-direction: column;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="currentColor"><path d="M8 36 56 16 41 39l-11-4-5 17-5-17-12-3Z"/></svg>
+        </span>
+        <span>五机试飞场</span>
+      </a>
+      <nav class="top-actions" aria-label="页面导航">
+        <a class="top-link" href="#games">在线试玩</a>
+        <a class="top-link" href="#notes">版本说明</a>
+        <a class="top-link" href="https://github.com/yuhualove/Five-Machine-Flight-Driving-Experience" target="_blank" rel="noreferrer">GitHub 仓库</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">GITHUB PAGES 在线试玩</p>
+          <h1>从试飞机库到海岛，<br><span>立即进入任务。</span></h1>
+          <p class="lead">《五机试飞场》把“任务决定设计”的科普任务与独立歼-8E 海岛战役放在同一入口。无需下载，选择版本即可用桌面浏览器开始。</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="./games/j8-round8.html">开始第八轮海岛战役</a>
+            <a class="button button-secondary" href="./games/b-lite/">进入五机科普机库</a>
+          </div>
+          <div class="quick-facts" aria-label="项目概要">
+            <div class="fact"><strong>4 个在线入口</strong><span>两套独立游戏体系</span></div>
+            <div class="fact"><strong>WebGL 2</strong><span>桌面浏览器运行</span></div>
+            <div class="fact"><strong>零安装</strong><span>点击即可加载</span></div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <img src="./media/j8-island-round8.jpg" alt="歼-8E 海岛战役第八轮画面">
+          <div class="hero-caption">
+            <div>
+              <strong>歼-8E 海岛战役 · 第八轮</strong>
+              <small>持续前飞、压翼转向、航母补给与地面推进</small>
+            </div>
+            <span class="status-chip">在线可玩</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="games">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">PLAY ONLINE</p>
+            <h2>选择试玩入口</h2>
+          </div>
+          <p>所有入口均由当前仓库的 <code>main</code> 分支自动发布。首次进入 B-lite 需加载约 32 MB 的 Godot Web 运行时。</p>
+        </div>
+
+        <div class="game-grid">
+          <a class="game-card featured" href="./games/j8-round8.html">
+            <div class="badge-row">
+              <span class="badge amber">第八轮正式版</span>
+              <span class="badge">Three.js</span>
+            </div>
+            <h3>歼-8E 海岛战役 · 第八轮正式版</h3>
+            <p>模拟器仪表、真实落点散布、目标标记、地图折叠与近地扫射。炸弹实际伤害按橙圈结算，低飞可缩小散布范围。</p>
+            <div class="card-footer">
+              <span class="card-meta">主推版本 · 桌面浏览器</span>
+              <span class="card-link">立即游玩</span>
+            </div>
+          </a>
+
+          <a class="game-card godot" href="./games/b-lite/">
+            <div class="badge-row">
+              <span class="badge cyan">五机科普主工程</span>
+              <span class="badge">Godot Web</span>
+            </div>
+            <h3>五机试飞场 · B-lite 机库</h3>
+            <p>从 3D 机库选择五架飞机，阅读型号任务，完成滑跑、飞行、知识问答与进度反馈，体验“任务决定设计”。</p>
+            <div class="card-footer">
+              <span class="card-meta">首次加载较久 · WebGL 2</span>
+              <span class="card-link">进入机库</span>
+            </div>
+          </a>
+
+          <a class="game-card classic" href="./games/j8-round8-classic.html">
+            <div class="badge-row">
+              <span class="badge amber">提案同款规则</span>
+              <span class="badge">共用第八轮场景</span>
+            </div>
+            <h3>歼-8E 海岛战役 · 提案同款</h3>
+            <p>沿用第六轮的黄圈覆盖判定与战况节奏，共用第八轮地形、单位、仪表和结算画面，便于对照两套投放规则。</p>
+            <div class="card-footer">
+              <span class="card-meta">对照版本 · 离线单文件</span>
+              <span class="card-link">立即游玩</span>
+            </div>
+          </a>
+
+          <a class="game-card round6" href="./games/j8-round6.html">
+            <div class="badge-row">
+              <span class="badge">第六轮升级版</span>
+              <span class="badge">海岛模型升级</span>
+            </div>
+            <h3>歼-8E 海岛战役 · 升级版</h3>
+            <p>保留持续前飞与返航补给玩法，展示升级后的海岛、海水、天空、蓝红兵种、坦克、防空车、航空弹和五模型图鉴。</p>
+            <div class="card-footer">
+              <span class="card-meta">历史主线 · 单文件构建</span>
+              <span class="card-link">立即游玩</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section id="notes">
+      <div class="wrap info-grid">
+        <div class="info-panel">
+          <h3>页面与版本边界</h3>
+          <ul class="check-list">
+            <li>海岛战役与 Godot B-lite 是两套独立工程，入口、玩法和进度互不混用。</li>
+            <li>海岛新增兵种与程序示意化歼-8E 用于玩法识别，模型比例、涂装和数值属于游戏设定。</li>
+            <li>B-lite 保留团队原始五架 Godot GLB 与固定方向单跑道任务，未加入自由转向、完整进近着陆或实时 AI 塔台。</li>
+            <li>当前验证范围为桌面 Chromium。手机端完整试玩、Safari 与 Firefox 尚未完成实机验收。</li>
+          </ul>
+        </div>
+
+        <div class="info-panel download-box">
+          <div>
+            <h3>离线游玩与源码</h3>
+            <p class="fine-print">如果不便在线加载，可下载 B-lite 本地 Web 包，或在 GitHub 查看海岛单文件、工程源码与验收记录。</p>
+          </div>
+          <div class="download-actions">
+            <a class="button button-primary" href="./downloads/five-flight-b-lite.zip">下载 B-lite Web 包</a>
+            <a class="button button-secondary" href="https://github.com/yuhualove/Five-Machine-Flight-Driving-Experience" target="_blank" rel="noreferrer">查看源码</a>
+          </div>
+          <p class="fine-print">B-lite 压缩包需要解压后运行 <code>Start.cmd</code>，并依赖本机 Python 3.9 或更高版本。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-row">
+      <span>五机试飞场 · AI + 航空航天科普与互动</span>
+      <span>自动部署自 <code>main</code> · GitHub Pages</span>
+    </div>
+  </footer>
+</body>
+</html>
