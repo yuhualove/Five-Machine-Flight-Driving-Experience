@@ -120,7 +120,7 @@ async function main() {
   });
 
   window.addEventListener('keydown',event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (document.getElementById('gallery').open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Escape') {
       event.preventDefault();
       if (!event.repeat) togglePause();

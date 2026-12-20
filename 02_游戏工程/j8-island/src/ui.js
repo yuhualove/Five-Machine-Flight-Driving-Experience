@@ -170,7 +170,7 @@ export function createUI() {
 
   function updateMode(game, paused, reason) {
     document.body.classList.toggle('title',game.mode === 'title');
-    document.body.classList.toggle('observer',game.player.dead);
+    document.body.classList.toggle('observer',game.mode === 'observe');
     intro.hidden = game.mode !== 'title';
     hud.hidden = game.mode !== 'flight';
     hud.inert = paused;
@@ -185,15 +185,28 @@ export function createUI() {
     if (game.mode !== lastMode) {
       if (game.mode === 'result') {
         const data = game.result;
-        txt(byId('result-title'),data.victory ? '友军夺取山顶' : '友军撤出战场');
+        result.dataset.outcome=data.victory?'win':'loss';
+        txt(byId('outcome'),data.victory?'夺旗成功   /   VICTORY':'支援失利   /   DEFEAT');
+        txt(byId('result-title'),data.victory?'山顶已夺取':'友军已撤离');
+        txt(byId('debrief-tip'),data.victory
+          ? '本局投放 '+game.shotsFired+' 枚航空弹，蓝军剩余 '+game.allies.filter(unit=>unit.alive).length+' 个单位。'
+          : !game.shotsFired?'下次出击，先跟随方向提示，让金圈套住红军再投放。'
+          : game.player.fuel===0?'留意燃油表。跟随返航提示，降低高度飞入航母光圈。'
+          : game.player.dead?'保持离地高度。看到锁定虚线时，改变航向或高度避开来袭炮弹。'
+          : '优先压制蓝军前方的红军。战线停滞 45 秒，友军将撤离。');
+        const points=[...game.frontHistory,game.front];
+        const path=points.map((v,i)=>(i?'L':'M')+(400*i/(points.length-1)).toFixed(1)+' '+(47-clamp(v,0,1)*46).toFixed(1)).join(' ');
+        byId('history-line').setAttribute('d',path);
+        byId('history-shade').setAttribute('d',path+' L400 48 H0 Z');
+        txt(byId('final-front'),'最终 '+Math.round(clamp(game.front,0,1)*100)+'%');
         txt(byId('result-copy'),data.victory
           ? data.alive ? '蓝旗已升起。歼-8E 保持飞行，友军控制了山头。' : '歼-8E 已坠毁。地面部队继续推进，最终夺下山头。'
           : game.retreatRemaining === 0 ? '战线长时间未能推进，友军撤离了阵地。'
             : data.alive ? '歼-8E 保持飞行，友军未能压过防线。' : '歼-8E 已坠毁，友军撤离了阵地。');
-        txt(byId('stat-sorties'),`${data.sorties} 次`);
-        txt(byId('stat-removed'),`${data.removed} 处`);
-        const seconds = Math.round(data.time);
-        txt(byId('stat-time'),`${Math.floor(seconds/60)}:${number(seconds % 60)}`);
+        txt(byId('stat-sorties'),number(data.sorties));
+        txt(byId('stat-removed'),number(data.removed));
+        const seconds=Math.round(data.time);
+        txt(byId('stat-time'),`${number(Math.floor(seconds/60))}:${number(seconds % 60)}`);
         resultDialog.focus({ preventScroll: true });
       }
       if (game.mode === 'title' && lastMode) byId('start').focus({ preventScroll: true });
